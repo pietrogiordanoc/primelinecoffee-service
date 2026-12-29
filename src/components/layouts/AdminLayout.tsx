@@ -13,7 +13,6 @@ import {
   LogOut,
   Menu,
   X,
-  FilePlus,
   Wrench,
   BookOpen,
   ShieldCheck,
@@ -36,7 +35,6 @@ export default function AdminLayout() {
 
   const navigation = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    { name: 'Create Report', href: '/admin/create-report', icon: FilePlus },
     { name: 'Technician Mode', href: '/technician', icon: Wrench },
     { name: 'Reports', href: '/admin/reports', icon: ClipboardList },
     { name: 'Coffee Staff', href: '/admin/technicians', icon: Users },
@@ -244,11 +242,10 @@ export default function AdminLayout() {
       {/* Compact mobile navigation: secondary destinations remain in Menu. */}
       <nav aria-label="Mobile navigation" className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 lg:hidden z-40"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-        <div className="grid grid-cols-5 items-stretch h-[60px] px-1">
+        <div className="grid grid-cols-4 items-stretch h-[60px] px-1">
           {[
             { label: 'Home', name: 'Dashboard', href: '/admin', icon: LayoutDashboard, end: true },
             { label: 'Companies', name: 'Companies', href: '/admin/companies', icon: Building2 },
-            { label: 'New', name: 'Create Report', href: '/admin/create-report', icon: FilePlus },
             { label: 'Reports', name: 'Reports', href: '/admin/reports', icon: ClipboardList },
           ].map(item => (
             <NavLink key={item.href} to={item.href} end={item.end} aria-label={item.name}

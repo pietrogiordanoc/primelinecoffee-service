@@ -11,12 +11,15 @@ interface Props {
   onPageSizeChange: (size: number) => void;
   loading?: boolean;
   position: 'top' | 'bottom';
+  fitSize?: number;
+  fitSelected?: boolean;
+  onFitChange?: () => void;
 }
 
 const numberFormat = new Intl.NumberFormat('en-US');
 const buttonClass = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-1 text-xs font-medium tabular-nums sm:h-9 sm:min-w-9 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:cursor-not-allowed disabled:opacity-40';
 
-export default function ListPagination({ page, pageSize, total, itemLabel, detail, onPageChange, onPageSizeChange, loading = false, position }: Props) {
+export default function ListPagination({ page, pageSize, total, itemLabel, detail, onPageChange, onPageSizeChange, loading = false, position, fitSize, fitSelected, onFitChange }: Props) {
   const totalPages = pageCount(total, pageSize);
   const current = clampPage(page, total, pageSize);
   const [first, last] = resultRange(total, pageSize, current);
@@ -48,10 +51,10 @@ export default function ListPagination({ page, pageSize, total, itemLabel, detai
       </div>
       <label className="flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-gray-600">
         <span>Per page</span>
-        <select aria-label={`${itemLabel} per page (${position})`} value={pageSize} disabled={loading}
-          onChange={event => onPageSizeChange(Number(event.target.value))}
+        <select aria-label={`${itemLabel} per page (${position})`} value={fitSelected?'fit':pageSize} disabled={loading}
+          onChange={event => event.target.value==='fit' ? onFitChange?.() : onPageSizeChange(Number(event.target.value))}
           className="h-8 rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 disabled:opacity-50">
-          <option value={25}>25</option><option value={50}>50</option><option value={100}>100</option>
+          {fitSize&&<option value="fit">Fit screen ({fitSize})</option>}{fitSize&&<option value={10}>10</option>}<option value={25}>25</option><option value={50}>50</option><option value={100}>100</option>
         </select>
       </label>
     </nav>

@@ -211,7 +211,7 @@ function App() {
           <Route path="storage" element={<StorageDashboardPage />} />
           <Route path="technician-view" element={<TechnicianViewPage />} />
           {/* Create Report Routes for Admins */}
-          <Route path="create-report" element={<TechnicianHome />} />
+          <Route path="create-report" element={<Navigate to="/admin/companies" replace />} />
           <Route path="create-report/report/:formId" element={<ReportFormGate />} />
           <Route path="create-report/report/:reportId/edit" element={<ReportFormGate />} />
           <Route path="create-report/report/:reportId/view" element={<ViewReport />} />

@@ -1,10 +1,12 @@
 import CompanyImportModal from '@/components/ui/CompanyImportModal';
+import AdminCompanyCard from '@/components/ui/AdminCompanyCard';
+import AdminCompanyDialog from '@/components/ui/AdminCompanyDialog';
+import {COMPANY_GRID_CLASS,companyGridColumns} from '@/utils/companyGrid';
+import {useNavigate} from 'react-router-dom';
 import RecordAuditHistory, { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
 import { companyAuthHeaders } from '@/utils/companyAuth';
-import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
-import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ListPagination from '@/components/ui/ListPagination';
 import { clampPage } from '@/utils/pagination';
 import { matchesSalesperson, sourceSalespeople, exactSalesRepresentative, type SalesRepresentative } from '@/utils/companySalesFilter';
@@ -18,7 +20,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
 import DuplicateWarningModal from '@/components/ui/DuplicateWarningModal';
-import { Plus, Edit2, Building2, ArrowUpDown, Trash2, ChevronDown, ChevronRight, MapPin, Phone, Mail, User } from 'lucide-react';
+import { Plus, Building2, ArrowUpDown } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { companySchema, type CompanyInput } from '@/utils/validationSchemas';
@@ -28,6 +30,7 @@ type SortField = 'name' | 'customer_code' | 'contact_name' | 'city' | 'contact_e
 type SortDirection = 'asc' | 'desc';
 
 export default function CompaniesPage() {
+  const navigate=useNavigate();
   const { companies, setCompanies, loading, setLoading } = useCompanyStore();
   const { confirm, alert } = useConfirm();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -40,9 +43,13 @@ export default function CompaniesPage() {
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
   const [sortField, setSortField] = useState<SortField>('name');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
-  const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
+  const [openedCompany,setOpenedCompany]=useState<{company:Company;mode:'details'|'report'}|null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(25);
+  const [pageSize,setPageSize]=useState<number|'fit'>('fit');
+  const calcFit=()=>window.innerWidth<1024?10:Math.min(100,Math.max(3,Math.floor((window.innerHeight-275)/125))*companyGridColumns(window.innerWidth));
+  const [fitSize,setFitSize]=useState(calcFit);
+  const itemsPerPage=pageSize==='fit'?fitSize:pageSize;
+  useEffect(()=>{const update=()=>setFitSize(calcFit());window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update)},[]);
   const listTop = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -106,7 +113,8 @@ export default function CompaniesPage() {
     <ListPagination position={position} page={activePage} pageSize={itemsPerPage} total={customerGroups.length}
       itemLabel={hasBranches ? 'company groups' : 'companies'} detail={hasBranches ? `${filteredCompanyCount} companies and locations in results` : undefined}
       onPageChange={page => { setCurrentPage(page); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }}
-      onPageSizeChange={size => { setItemsPerPage(size); setCurrentPage(1); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }} />
+      fitSize={fitSize} fitSelected={pageSize==='fit'} onFitChange={()=>{setPageSize('fit');setCurrentPage(1)}}
+      onPageSizeChange={size => { setPageSize(size); setCurrentPage(1); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }} />
   );
 
   // Reset to page 1 when sorting changes
@@ -236,292 +244,19 @@ export default function CompaniesPage() {
       {customerGroups.length > 0 ? (
         <Card>
           {pagination('top')}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[900px]">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="text-left px-3 py-2 w-[18%]">
-                    <button
-                      onClick={() => handleSort('name')}
-                      className="flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-gray-900"
-                    >
-                      Name
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="text-left px-3 py-2 w-[10%]">
-                    <button
-                      onClick={() => handleSort('customer_code')}
-                      className="flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-gray-900"
-                    >
-                      Code
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="text-left px-3 py-2 w-[10%]">
-                    <button
-                      onClick={() => handleSort('city')}
-                      className="flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-gray-900"
-                    >
-                      City
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="text-left px-3 py-2 w-[14%]">
-                    <button
-                      onClick={() => handleSort('contact_name')}
-                      className="flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-gray-900"
-                    >
-                      Contact
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="text-left px-3 py-2 w-[18%]">
-                    <button
-                      onClick={() => handleSort('contact_email')}
-                      className="flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-gray-900"
-                    >
-                      Email
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="text-left px-3 py-2 w-[12%]">
-                    <button
-                      onClick={() => handleSort('contact_phone')}
-                      className="flex items-center gap-1 text-xs font-medium text-gray-700 hover:text-gray-900"
-                    >
-                      Phone
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="text-left px-3 py-2 w-[8%] text-xs font-medium text-gray-700">
-                    Status
-                  </th>
-                  <th className="text-right px-3 py-2 w-[10%] text-xs font-medium text-gray-700">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {paginatedCustomerGroups.map(({ parent, branches }) => (
-                  <React.Fragment key={parent.id}>
-                  <tr className="hover:bg-gray-50">
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded bg-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0">
-                          <Building2 className="w-3 h-3" />
-                        </div>
-                        <span className="text-sm font-medium text-gray-900">
-                          {parent.name}
-                          {(parent.external_ship_to||parent.source_salesperson)&&<span className="block text-xs font-normal text-gray-500">{[parent.external_ship_to&&`Ship To: ${parent.external_ship_to}`,parent.source_salesperson&&`Salesperson: ${parent.source_salesperson}`].filter(Boolean).join(' · ')}</span>}
-                          {parent.sales_representative_id&&<span className="block text-xs font-normal text-primary-700">Linked: {linkedRep(parent)?.full_name||'Staff unavailable'}{linkedRep(parent)?.is_active===false?' (inactive)':''}</span>}
-                        </span>
-                        <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
-                        {branches.length > 0 && <span className="text-[10px] text-gray-500">{branches.length} {branches.length === 1 ? 'branch' : 'branches'}</span>}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className="text-xs font-mono font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">
-                        {parent.customer_code}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-sm text-gray-600">
-                      {parent.city || '-'}
-                    </td>
-                    <td className="px-3 py-2 text-sm text-gray-900">
-                      {parent.contact_name || '-'}
-                    </td>
-                    <td className="px-3 py-2 text-sm text-gray-600">
-                      <div className="truncate" title={parent.contact_email}>
-                        {parent.contact_email || '-'}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2 text-sm text-gray-600">
-                      {parent.contact_phone || '-'}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span
-                        className={`px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap ${
-                          parent.is_active
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-red-100 text-red-700'
-                        }`}
-                      >
-                        {parent.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => {
-                            setEditingCompany(parent);
-                            setIsModalOpen(true);
-                          }}
-                          className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                          title="Edit"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(parent)}
-                          className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                  {branches.map(branch => (
-                    <tr key={branch.id} className="bg-emerald-50/40 hover:bg-emerald-50 border-l-4 border-emerald-300">
-                      <td className="px-3 py-2 pl-9">
-                        <span className="text-sm text-gray-700">↳ {branch.branch_name || branch.city || 'Branch'}</span>
-                        <span className="ml-2 text-[10px] font-medium text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">Branch</span>
-                        <div className="mt-1"><CompanyInformationBadge missing={missingCompanyInformation(branch)} />{branch.source_salesperson&&<span className="block text-xs text-gray-500">Salesperson: {branch.source_salesperson}</span>}{branch.sales_representative_id&&<span className="block text-xs text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</span>}</div>
-                      </td>
-                      <td className="px-3 py-2"><span className="text-xs font-mono font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">{branch.customer_code}</span></td>
-                      <td className="px-3 py-2 text-sm text-gray-600">{branch.city || '-'}</td>
-                      <td className="px-3 py-2 text-sm text-gray-900">{branch.contact_name || '-'}</td>
-                      <td className="px-3 py-2 text-sm text-gray-600">{branch.contact_email || '-'}</td>
-                      <td className="px-3 py-2 text-sm text-gray-600">{branch.contact_phone || '-'}</td>
-                      <td className="px-3 py-2"><span className={`px-2 py-0.5 text-xs font-medium rounded-full ${branch.is_active?'bg-green-100 text-green-700':'bg-red-100 text-red-700'}`}>{branch.is_active ? 'Active' : 'Inactive'}</span></td>
-                      <td className="px-3 py-2"><div className="flex items-center justify-end gap-2">
-                        <button onClick={() => { setEditingCompany(branch); setIsModalOpen(true); }} className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Edit"><Edit2 className="w-4 h-4" /></button>
-                        <button onClick={() => handleDelete(branch)} className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Delete"><Trash2 className="w-4 h-4" /></button>
-                      </div></td>
-                    </tr>
-                  ))}
-                  </React.Fragment>
-                ))}
-              </tbody>
-            </table>
+          <div className={COMPANY_GRID_CLASS+' p-2'} aria-label="Company directory">
+            {paginatedCustomerGroups.map(({parent,branches})=>
+              <div key={parent.id} className="min-w-0 space-y-1">
+                <AdminCompanyCard company={parent} staff={salesReps}
+                  onOpen={()=>setOpenedCompany({company:parent,mode:'details'})}
+                  onReport={()=>setOpenedCompany({company:parent,mode:'report'})}
+                  onEdit={()=>{setEditingCompany(parent);setIsModalOpen(true)}}/>
+                {branches.map(branch=><AdminCompanyCard key={branch.id} branch company={branch} staff={salesReps}
+                  onOpen={()=>setOpenedCompany({company:branch,mode:'details'})}
+                  onReport={()=>setOpenedCompany({company:branch,mode:'report'})}
+                  onEdit={()=>{setEditingCompany(branch);setIsModalOpen(true)}}/>)}
+              </div>)}
           </div>
-
-          {/* Mobile Cards */}
-          <div className="md:hidden divide-y divide-gray-200">
-            {paginatedCustomerGroups.map(({ parent, branches }) => {
-              const isExpanded = expandedCompany === parent.id;
-              return (
-                <div key={parent.id} className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-                  {/* Company Header */}
-                  <div
-                    className="flex items-center justify-between p-2 cursor-pointer hover:bg-gray-50"
-                    onClick={() => setExpandedCompany(isExpanded ? null : parent.id)}
-                  >
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                      <div className="w-7 h-7 rounded bg-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0">
-                        <Building2 className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-gray-900 truncate leading-none">
-                          {parent.name}
-                        </p>
-                        {parent.source_salesperson&&<span className="block text-[11px] text-gray-500">Salesperson: {parent.source_salesperson}</span>}
-                        {parent.sales_representative_id&&<span className="block text-[11px] text-primary-700">Linked: {linkedRep(parent)?.full_name||'Staff unavailable'}</span>}
-                        <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-xs font-mono font-semibold text-indigo-600">
-                            {parent.customer_code}
-                          </span>
-                          {parent.city && (
-                            <>
-                              <span className="text-xs text-gray-300">•</span>
-                              <span className="text-xs text-gray-400 truncate">{parent.city}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span
-                        className={`px-1.5 py-0.5 text-xs font-medium rounded-full whitespace-nowrap ${
-                          parent.is_active
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-red-100 text-red-700'
-                        }`}
-                      >
-                        {parent.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                      {isExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Expanded Details */}
-                  {isExpanded && (
-                    <div className="px-2 pb-2 space-y-1.5 border-t border-gray-100 bg-gray-50">
-                      {/* Contact Info */}
-                      {parent.contact_name && (
-                        <div className="flex items-center gap-1 pt-1.5">
-                          <User className="w-3 h-3 text-gray-400 flex-shrink-0" />
-                          <p className="text-xs text-gray-900 truncate">{parent.contact_name}</p>
-                        </div>
-                      )}
-                      {parent.contact_phone && (
-                        <div className="flex items-center gap-1">
-                          <Phone className="w-3 h-3 text-gray-400 flex-shrink-0" />
-                          <a href={`tel:${parent.contact_phone}`} className="text-xs text-primary-600 hover:underline">
-                            {parent.contact_phone}
-                          </a>
-                        </div>
-                      )}
-                      {parent.contact_email && (
-                        <div className="flex items-center gap-1">
-                          <Mail className="w-3 h-3 text-gray-400 flex-shrink-0" />
-                          <a href={`mailto:${parent.contact_email}`} className="text-xs text-primary-600 hover:underline truncate">
-                            {parent.contact_email}
-                          </a>
-                        </div>
-                      )}
-                      {parent.address && (
-                        <div className="flex items-start gap-1">
-                          <MapPin className="w-3 h-3 text-gray-400 mt-0.5 flex-shrink-0" />
-                          <p className="text-xs text-gray-600">
-                            {parent.address}, {parent.city}{parent.state && `, ${parent.state}`} {parent.postal_code}
-                          </p>
-                        </div>
-                      )}
-
-                      {branches.length>0&&<div className="space-y-1.5 border-t border-gray-200 pt-2">
-                        {branches.map(branch=><div key={branch.id} className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1.5 text-xs">
-                          <div><p className="font-semibold">{branch.branch_name||branch.name}</p>{branch.source_salesperson&&<p className="text-gray-500">Salesperson: {branch.source_salesperson}</p>}{branch.sales_representative_id&&<p className="text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</p>}</div>
-                          <button type="button" aria-label={`Edit ${branch.branch_name||branch.name}`} className="p-2 text-blue-600" onClick={()=>{setEditingCompany(branch);setIsModalOpen(true);}}><Edit2 className="w-4 h-4"/></button>
-                        </div>)}
-                      </div>}
-                      {/* Actions */}
-                      <div className="flex items-center gap-1.5 pt-1.5">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingCompany(parent);
-                            setIsModalOpen(true);
-                          }}
-                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded transition"
-                        >
-                          <Edit2 className="w-3 h-3" />
-                          Edit
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDelete(parent);
-                          }}
-                          className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded transition"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
           {pagination('bottom')}
         </Card>
       ) : (
@@ -539,6 +274,12 @@ export default function CompaniesPage() {
 
       </div>
 
+      {openedCompany&&<AdminCompanyDialog key={openedCompany.company.id} company={openedCompany.company} staff={salesReps} mode={openedCompany.mode}
+        onClose={()=>setOpenedCompany(null)}
+        onReportMode={()=>setOpenedCompany({...openedCompany,mode:'report'})}
+        onReport={formId=>{navigate(`/admin/create-report/report/${formId}?company=${encodeURIComponent(openedCompany.company.id)}`);setOpenedCompany(null)}}
+        onEdit={()=>{setEditingCompany(openedCompany.company);setOpenedCompany(null);setIsModalOpen(true)}}
+        onDelete={()=>{const company=openedCompany.company;setOpenedCompany(null);void handleDelete(company)}}/>}
       <CompanyImportModal isOpen={importOpen} onClose={()=>setImportOpen(false)} onSuccess={loadCompanies}/>
       {/* Add/Edit Modal */}
       <CompanyModal
