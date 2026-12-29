@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, Component, type ComponentType, type ReactNode } from 'react';
-import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
 import {loggedStaffSignOut,staffLanding} from '@/lib/accessLog';
@@ -17,7 +17,9 @@ import ResetPassword from '@/pages/auth/ResetPassword';
 import TechnicianHome from '@/pages/technician/Home';
 
 // Components
-import LoadingSpinner from '@/components/ui/LoadingSpinner';
+import ConnectionState from '@/components/ui/ConnectionState';
+import {withConnectionTimeout} from '@/utils/connectionTimeout';
+import {useStaffProfile} from '@/hooks/useStaffProfile';
 import SplashScreen from '@/components/ui/SplashScreen';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import PWAInstallPrompt from '@/components/ui/PWAInstallPrompt';
@@ -30,7 +32,7 @@ class PageLoadBoundary extends Component<{ children: ReactNode }, { failed: bool
   static getDerivedStateFromError(){return {failed:true};}
   render(){
     return this.state.failed ? <div role="alert" className="p-6 text-center space-y-3">
-      <p className="text-sm text-gray-700">Could not load this page. Please reload and try again.</p>
+      <p className="text-sm text-gray-700">Could not load this page. Reloading may discard unsaved changes.</p>
       <button type="button" onClick={()=>window.location.reload()} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white">Reload page</button>
     </div> : this.props.children;
   }
@@ -38,7 +40,7 @@ class PageLoadBoundary extends Component<{ children: ReactNode }, { failed: bool
 function lazyPage(load: () => Promise<{ default: ComponentType }>) {
   const Component = lazy(load);
   return function DeferredPage() {
-    return <PageLoadBoundary><Suspense fallback={<div role="status" aria-label="Loading page" className="flex items-center justify-center h-48"><LoadingSpinner size="lg" /></div>}><Component /></Suspense></PageLoadBoundary>;
+    return <PageLoadBoundary><Suspense fallback={<ConnectionState onRetry={()=>window.location.reload()} />}><Component /></Suspense></PageLoadBoundary>;
   };
 }
 const Dashboard = lazyPage(() => import('@/pages/admin/Dashboard'));
@@ -64,55 +66,21 @@ const ReportPhotos = lazyPage(() => import('@/pages/ReportPhotos'));
 
 
 function RoleBasedRedirect() {
-  const { user, userProfile, setUserProfile } = useAuthStore();
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    async function redirect() {
-      if (!user) {
-        navigate('/login', { replace: true });
-        return;
-      }
-
-      // Load profile if not loaded
-      if (!userProfile) {
-        try {
-          const { data } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', user.id)
-            .single();
-          
-          if (data) {
-            setUserProfile(data);
-            navigate(staffLanding(data.role), { replace: true });
-          }
-        } catch (error) {
-          console.error('Error loading profile:', error);
-          navigate('/login', { replace: true });
-        }
-      } else {
-        // Profile already loaded
-        navigate(staffLanding(userProfile.role), { replace: true });
-      }
-    }
-
-    redirect();
-  }, [user, userProfile, navigate, setUserProfile]);
-
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <LoadingSpinner size="lg" />
-    </div>
-  );
+  const {user,profile,failed,retry}=useStaffProfile();
+  if(!user)return <Navigate to="/login" replace />;
+  if(profile)return <Navigate to={staffLanding(profile.role)} replace />;
+  return <ConnectionState failed={failed} onRetry={retry} fullScreen />;
 }
 
 function App() {
   const location=useLocation();
   const { user, loading, setUser, setLoading } = useAuthStore();
+  const [authFailed,setAuthFailed]=useState(false);
+  const [authAttempt,setAuthAttempt]=useState(0);
   const [showSplash, setShowSplash] = useState(() => {
     // Only show splash on first visit or after 24 hours
-    const lastShown = localStorage.getItem('splashLastShown');
+    let lastShown:string|null=null;
+    try{lastShown=localStorage.getItem('splashLastShown');}catch{return false;}
     if (!lastShown) return true;
     const dayInMs = 24 * 60 * 60 * 1000;
     return Date.now() - parseInt(lastShown) > dayInMs;
@@ -121,18 +89,30 @@ function App() {
   useEffect(() => {
     let timer:ReturnType<typeof setTimeout>|null=null;
     let disposed=false;
+    let lastSession:Session|null=null;
+    let expiring=false;
     const stopTimer=()=>{if(timer!==null)clearTimeout(timer);timer=null;};
     async function expireIfNeeded(){
-      const {data:{session}}=await supabase.auth.getSession();
-      if(disposed||!session)return;
+      if(disposed||expiring)return;
+      // Enforce known 24-hour expiry even when a suspended tab resumes offline.
+      const knownExpiry=getEmailCodeSessionExpiry(lastSession);
+      if(knownExpiry!==null&&knownExpiry<=Date.now()){
+        expiring=true;useAuthStore.getState().logout();
+        try{await loggedStaffSignOut(true);}finally{expiring=false;}
+        return;
+      }
+      try {
+      const {data:{session},error}=await withConnectionTimeout(supabase.auth.getSession());
+      if(disposed||error||!session)return;
       const expiresAt=getEmailCodeSessionExpiry(session);
       if(expiresAt!==null && expiresAt<=Date.now()){
         useAuthStore.getState().logout();
         await loggedStaffSignOut(true);
       }else observe(session);
+      } catch { /* transient resume failure: keep the current session */ }
     }
     function observe(session:Session|null){
-      if(disposed)return;stopTimer();
+      if(disposed)return;stopTimer();lastSession=session;
       const expiresAt=getEmailCodeSessionExpiry(session);
       if(session && expiresAt!==null && expiresAt<=Date.now()){
         useAuthStore.getState().logout();
@@ -148,13 +128,31 @@ function App() {
         if(expiresAt!==null)timer=setTimeout(()=>{void expireIfNeeded();},Math.max(0,expiresAt-Date.now()));
       }
     }
-    supabase.auth.getSession().then(({data:{session}})=>{observe(session);if(!disposed)setLoading(false);});
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>observe(session));
-    const onVisible=()=>{if(document.visibilityState==='visible')void expireIfNeeded();};
+    setAuthFailed(false);
+    let authEventReceived=false;
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      // INITIAL_SESSION with no session can follow a transient failed refresh.
+      // The explicit getSession result below determines initial readiness.
+      if(event==='INITIAL_SESSION' && !session)return;
+      if(!disposed){authEventReceived=true;observe(session);setLoading(false);setAuthFailed(false);}
+    });
+    void (async()=>{
+      try{
+        const {data:{session},error}=await withConnectionTimeout(supabase.auth.getSession());
+        if(disposed||authEventReceived)return;
+        if(error)throw error;
+        observe(session);setLoading(false);
+      }catch{if(!disposed&&!authEventReceived)setAuthFailed(true);}
+    })();
+    const onVisible=()=>{if(document.visibilityState==='visible'){
+      if(useAuthStore.getState().loading)setAuthAttempt(n=>n+1);
+      else void expireIfNeeded();
+    }};
+    const onOnline=()=>{if(useAuthStore.getState().loading)setAuthAttempt(n=>n+1);else void expireIfNeeded();};
     const onStorage=(event:StorageEvent)=>{if(event.key==='coffee-email-code-session')void expireIfNeeded();};
-    document.addEventListener('visibilitychange',onVisible);window.addEventListener('storage',onStorage);
-    return ()=>{disposed=true;stopTimer();subscription.unsubscribe();document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('storage',onStorage);};
-  }, [setUser,setLoading]);
+    document.addEventListener('visibilitychange',onVisible);window.addEventListener('storage',onStorage);window.addEventListener('online',onOnline);
+    return ()=>{disposed=true;stopTimer();subscription.unsubscribe();document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('storage',onStorage);window.removeEventListener('online',onOnline);};
+  }, [setUser,setLoading,authAttempt]);
 
   // The recovery route is independent of normal authentication, splash and redirects.
   if(location.pathname==='/reset-password') return <ResetPassword />;
@@ -163,19 +161,13 @@ function App() {
     return <SplashScreen 
       onFinish={() => {
         setShowSplash(false);
-        localStorage.setItem('splashLastShown', Date.now().toString());
+        try{localStorage.setItem('splashLastShown', Date.now().toString());}catch{}
       }} 
       duration={2000}
     />;
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <LoadingSpinner size="lg" />
-      </div>
-    );
-  }
+  if (loading) return <ConnectionState failed={authFailed} onRetry={()=>setAuthAttempt(n=>n+1)} fullScreen />;
 
   return (
     <ConfirmProvider>

@@ -20,7 +20,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
 import DuplicateWarningModal from '@/components/ui/DuplicateWarningModal';
-import { Plus, Building2, ArrowDown, ArrowUp, Upload, Search } from 'lucide-react';
+import { Plus, Building2, ArrowDown, ArrowUp, Upload, Search, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { companySchema, type CompanyInput } from '@/utils/validationSchemas';
@@ -36,6 +36,7 @@ export default function CompaniesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [importOpen,setImportOpen]=useState(false);
   const [search,setSearch]=useState('');
+  const searchInput=useRef<HTMLInputElement>(null);
   const [statusFilter,setStatusFilter]=useState('all');
   const [salesFilter,setSalesFilter]=useState('all');
   const [salesReps,setSalesReps]=useState<SalesRepresentative[]>([]);
@@ -187,9 +188,10 @@ export default function CompaniesPage() {
           <h1 className="text-sm font-semibold text-gray-700 leading-none">Companies <span className="text-xl tabular-nums text-gray-900 ml-0.5">{mainCompanyCount.toLocaleString('en-US')}</span></h1>
           <div className="text-xs text-gray-600 border-l border-gray-200 pl-3 leading-none whitespace-nowrap">Branches <span className="text-xl font-semibold tabular-nums text-gray-900 ml-0.5">{branchCount.toLocaleString('en-US')}</span></div>
         </div>
-        <div className="relative flex-1 min-w-[155px]">
+        <div className="relative flex-1 min-w-[155px] max-w-[340px]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"/>
-          <input aria-label="Search companies" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies…" className="w-full h-9 border border-gray-300 bg-white rounded-lg pl-8 pr-2 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"/>
+          <input ref={searchInput} aria-label="Search companies" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies…" className="w-full h-9 border border-gray-300 bg-white rounded-lg pl-8 pr-8 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"/>
+          {search&&<button type="button" aria-label="Clear company search" title="Clear search" onClick={()=>{setSearch('');setCurrentPage(1);searchInput.current?.focus()}} className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-gray-500 hover:bg-gray-100"><X className="w-4 h-4"/></button>}
         </div>
         <select aria-label="Company status" className="h-9 shrink-0 border border-gray-300 bg-white rounded-lg px-2 text-sm" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
           <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>

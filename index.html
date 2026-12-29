@@ -43,24 +43,29 @@
     <title>Prime Line Coffee Service</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-    
-    <!-- Service Worker - Required for PWA installation -->
+    <div id="root">
+      <div id="coffee-boot" style="min-height:100vh;display:grid;place-content:center;text-align:center;padding:1rem;font:16px system-ui;color:#003f7f">
+        <p>Loading Coffee Service…</p>
+        <div id="coffee-boot-retry" hidden><p>Still loading? Check your connection and try again.</p><button onclick="location.reload()">Reload page</button></div>
+      </div>
+    </div>
     <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js')
-            .then(registration => {
-              console.log('SW registered:', registration);
-              // Force update check
-              registration.update();
-            })
-            .catch(error => {
-              console.log('SW registration failed:', error);
-            });
-        });
-      }
+      // This fallback only exists before React mounts; never reload an active form.
+      setTimeout(function () { var retry = document.getElementById('coffee-boot-retry'); if (retry) retry.hidden = false; }, 12000);
+      window.addEventListener('error', function (event) {
+        var boot = document.getElementById('coffee-boot');
+        var target = event.target;
+        if (!boot || !target || target.tagName !== 'SCRIPT' || !target.src || !target.src.startsWith(location.origin + '/assets/')) return;
+        var retry = document.getElementById('coffee-boot-retry'); if (retry) retry.hidden = false;
+        // Retry at most once in this tab, and never on a report editor route.
+        if (/\/(report|create-report|tech-mode)(\/|$)/.test(location.pathname)) return;
+        try {
+          var key = 'coffee-boot-retry:' + location.pathname;
+          if (sessionStorage.getItem(key)) return;
+          sessionStorage.setItem(key, '1'); location.reload();
+        } catch (_) { /* storage unavailable: keep the manual retry */ }
+      }, true);
     </script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
