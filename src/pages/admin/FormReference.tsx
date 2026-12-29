@@ -38,7 +38,8 @@ const FORMS_REFERENCE = [
       { label: 'Account Name', type: 'text', required: true },
       { label: 'Street Address', type: 'text', required: true },
       { label: 'Street Address Line 2', type: 'text', required: false },
-      { label: '--- MORE FIELDS ---', type: 'section', note: 'Additional CF105 fields to be reviewed' },
+      { label: 'Espresso / Coffee (Batch Brewer)', type: 'section', note: 'Grinder checks not applicable for Fractional Pack unless Beans is also selected' },
+      ...['ICE TEA','HOTWATER','COLD BREW','AFFICIONADO'].map(label=>({label,type:'section',required:false,note:'Optional equipment location, model, serial, equipment check and observations'})),
     ],
   },
 ];

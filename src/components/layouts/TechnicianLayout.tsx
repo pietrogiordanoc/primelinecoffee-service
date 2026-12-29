@@ -1,6 +1,6 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { Home, ClipboardList, LogOut, Users, ArrowLeft, BookOpen } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,7 @@ export default function TechnicianLayout() {
   const isAdminMode = userProfile?.role === 'admin' || userProfile?.role === 'super_admin';
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await loggedStaffSignOut();
     logout();
     navigate('/login');
   };

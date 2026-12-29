@@ -1,3 +1,5 @@
+import CF105QualitySummary from '@/components/ui/CF105QualitySummary';
+import {isCF105Report} from '@/utils/cf105Quality';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { isManualPart, manualParts } from '@/utils/partsCatalog';
 import { staffAuthHeaders } from '@/lib/staffAuth';
@@ -658,6 +660,8 @@ export default function ViewReport() {
           <strong>Parts catalog review:</strong> {manualParts(report.form_data).length} manually entered part(s). Review the Other parts below and add missing entries to the catalog if appropriate.
         </div>
       )}
+      {isCF105Report(report.form_id,report.form?.name)&&<CF105QualitySummary data={report.form_data}/>}
+
       {report.form_data.equipmentRecords && Array.isArray(report.form_data.equipmentRecords) && 
         (report.form_data.equipmentRecords as any[]).map((equipment, index) => (
           <Card key={index}>

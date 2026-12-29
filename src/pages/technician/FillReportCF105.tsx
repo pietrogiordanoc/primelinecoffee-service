@@ -1,3 +1,4 @@
+import {CF105_EXTRA_SECTIONS,emptyCF105ExtraEquipment,restoreCF105ExtraEquipment,serializeCF105ExtraEquipment,cf105GrinderApplicable,type CF105ExtraEquipment} from '@/utils/cf105Quality';
 import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
 import type { ActiveSalespersonName, CompanySalesInfo } from '@/utils/companySalesFilter';
 import { restoreEquipmentAttachments, restoreAttachment, restoreQuality, mediaPayload, ensureUploadsComplete, makeReportSaveRequest, type DraftSnapshot, type PendingReportSave } from '@/utils/reportDraft';
@@ -125,6 +126,7 @@ export default function FillReportCF105() {
 
   const [espresso, setEspresso] = useState<EquipmentQuality>(emptyQuality());
   const [coffee, setCoffee] = useState<EquipmentQuality>(emptyQuality());
+  const [extraEquipment,setExtraEquipment]=useState(emptyCF105ExtraEquipment);
 
   const [photos, setPhotos] = useState<UploadedFile[]>([]);
   const [customerSignature, setCustomerSignature] = useState('');
@@ -262,6 +264,7 @@ export default function FillReportCF105() {
       setAdditionalNotes(d.additionalNotes || '');
       setEspresso(restoreQuality(emptyQuality(),d,'espresso'));
       setCoffee(restoreQuality(emptyQuality(),d,'coffee'));
+      setExtraEquipment(restoreCF105ExtraEquipment(d));
       setCustomerPrintName(d.customerPrintName || '');
 
       setCustomerSignature(restoreReportSignature(report.signature_url, d.customerSignature));
@@ -456,6 +459,7 @@ export default function FillReportCF105() {
     try {
       isDraft ? setSavingDraft(true) : setSubmitting(true);
 
+      const savedExtraEquipment=serializeCF105ExtraEquipment(extraEquipment);
       const reportData = {
         serviceDate,
         technicianName,
@@ -471,6 +475,7 @@ export default function FillReportCF105() {
         espresso_coffeeTypes: espresso.coffeeTypes,
         espresso_machineModel: espresso.machineModel,
         espresso_machineSerial: espresso.machineSerial,
+        espresso_grinderApplicable:cf105GrinderApplicable(espresso.coffeeTypes),
         espresso_grinderModel: espresso.grinderModel,
         espresso_grinderSerial: espresso.grinderSerial,
         espresso_grindTimeSingle: espresso.grindTimeSingle,
@@ -489,6 +494,7 @@ export default function FillReportCF105() {
         coffee_coffeeTypes: coffee.coffeeTypes,
         coffee_machineModel: coffee.machineModel,
         coffee_machineSerial: coffee.machineSerial,
+        coffee_grinderApplicable:cf105GrinderApplicable(coffee.coffeeTypes),
         coffee_grinderModel: coffee.grinderModel,
         coffee_grinderSerial: coffee.grinderSerial,
         coffee_doseStatus: coffee.doseStatus,
@@ -498,6 +504,7 @@ export default function FillReportCF105() {
         coffee_volumeStatus: coffee.volumeStatus,
         coffee_filterDate: coffee.filterDate,
         coffee_filterStatus: coffee.filterStatus,
+        ...(Object.keys(savedExtraEquipment).length?{cf105Equipment:savedExtraEquipment}:{}),
       };
 
       const snapshot=draftSnapshot.current;
@@ -723,6 +730,9 @@ export default function FillReportCF105() {
           showEspressoOnlyFields={false}
         />
 
+        {CF105_EXTRA_SECTIONS.map(({key,label})=><AdditionalEquipmentSection key={key} title={label}
+          value={extraEquipment[key]} onChange={value=>setExtraEquipment(previous=>({...previous,[key]:value}))}/>)}
+
         <Textarea
           label="Additional Notes"
           value={additionalNotes}
@@ -927,6 +937,24 @@ function StatusToggle({
   );
 }
 
+function AdditionalEquipmentSection({title,value,onChange}:{title:string;value:CF105ExtraEquipment;onChange:(value:CF105ExtraEquipment)=>void}){
+ const set=(patch:Partial<CF105ExtraEquipment>)=>onChange({...value,...patch});
+ return <section className="bg-white border border-gray-200 rounded-lg p-3 md:p-4">
+  <h2 className="text-sm md:text-base font-semibold text-gray-900 flex items-center gap-2 mb-3">
+   <Coffee aria-hidden="true" className="w-4 h-4"/>{title}<span className="text-xs text-gray-400 font-normal">Optional</span>
+  </h2>
+  <div className="space-y-3">
+   <Input label="Equipment Location" value={value.location} onChange={event=>set({location:event.target.value})} placeholder="e.g., Bar Area" />
+   <div className="grid grid-cols-2 gap-2">
+    <Input label="Machine Model" value={value.model} onChange={event=>set({model:event.target.value})}/>
+    <Input label="Serial Number" value={value.serial} onChange={event=>set({serial:event.target.value})}/>
+   </div>
+   <StatusToggle label="Equipment Check" options={['Pass','Adjusted','N/A']} value={value.check} onChange={check=>set({check})}/>
+   <Textarea label="Observations" value={value.observations} onChange={event=>set({observations:event.target.value})} rows={2}/>
+  </div>
+ </section>;
+}
+
 function QualitySection({
   icon,
   title,
@@ -943,6 +971,7 @@ function QualitySection({
   showEspressoOnlyFields: boolean;
 }) {
   const set = (patch: Partial<EquipmentQuality>) => onChange({ ...value, ...patch });
+  const grinderApplicable=cf105GrinderApplicable(value.coffeeTypes);
 
   function toggleCoffeeType(type: string) {
     const exists = value.coffeeTypes.includes(type);
@@ -988,11 +1017,15 @@ function QualitySection({
       <div className="grid grid-cols-2 gap-2 mb-3">
         <Input label="Machine Model" value={value.machineModel} onChange={(e) => set({ machineModel: e.target.value })} />
         <Input label="Serial" value={value.machineSerial} onChange={(e) => set({ machineSerial: e.target.value })} />
-        <Input label="Grinder Model" value={value.grinderModel} onChange={(e) => set({ grinderModel: e.target.value })} />
-        <Input label="Serial" value={value.grinderSerial} onChange={(e) => set({ grinderSerial: e.target.value })} />
+        {grinderApplicable&&<>
+          <Input label="Grinder Model" value={value.grinderModel} onChange={(e) => set({ grinderModel: e.target.value })} />
+          <Input label="Grinder Serial" value={value.grinderSerial} onChange={(e) => set({ grinderSerial: e.target.value })} />
+        </>}
       </div>
 
-      {showEspressoOnlyFields && (
+      {!grinderApplicable&&<p className="text-xs text-gray-500 mb-3">Grinder checks are not applicable for pre-packaged Fractional Pack.</p>}
+
+      {showEspressoOnlyFields && grinderApplicable && (
         <div className="grid grid-cols-2 gap-2 mb-3">
           <Input
             label="Grind Out Time - Single (sec)"

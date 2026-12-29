@@ -1,3 +1,5 @@
+import CF105QualitySummary from '@/components/ui/CF105QualitySummary';
+import {isCF105Report} from '@/utils/cf105Quality';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -307,7 +309,9 @@ export default function ReportPhotos() {
         </Card>
 
         {/* Equipment Records */}
-        {report.form_data.equipmentRecords && Array.isArray(report.form_data.equipmentRecords) && 
+        {isCF105Report(report.form_id,report.form?.name)&&<CF105QualitySummary data={report.form_data}/>}
+
+        {report.form_data.equipmentRecords && Array.isArray(report.form_data.equipmentRecords) &&
           (report.form_data.equipmentRecords as any[]).map((equipment, index) => (
             <Card key={index}>
               <div className="p-4">

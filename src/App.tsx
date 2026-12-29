@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, Component, type ComponentType, typ
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
+import {loggedStaffSignOut,staffLanding} from '@/lib/accessLog';
 import type {Session} from '@supabase/supabase-js';
 import {getEmailCodeSessionExpiry} from '@/utils/emailCodeSession';
 import { ConfirmProvider } from '@/contexts/ConfirmContext';
@@ -45,6 +46,8 @@ const TechniciansPage = lazyPage(() => import('@/pages/admin/Technicians'));
 const CompaniesPage = lazyPage(() => import('@/pages/admin/Companies'));
 const PartsCatalogPage = lazyPage(() => import('@/pages/admin/PartsCatalog'));
 const FormReference = lazyPage(() => import('@/pages/admin/FormReference'));
+const AdminAccessLog = lazyPage(() => import('@/pages/admin/AccessLog'));
+const SalesAccessLog = lazyPage(() => import('@/pages/admin/AccessLog').then(m=>({default:()=> <m.default standalone />})));
 const AdminHelp = lazyPage(() => import('@/pages/HelpGuide').then(m=>({default:()=> <m.default manage />})));
 const TechnicianHelp = lazyPage(() => import('@/pages/HelpGuide'));
 const ReportsPage = lazyPage(() => import('@/pages/admin/Reports'));
@@ -82,11 +85,7 @@ function RoleBasedRedirect() {
           
           if (data) {
             setUserProfile(data);
-            if (data.role === 'technician') {
-              navigate('/technician', { replace: true });
-            } else {
-              navigate('/admin', { replace: true });
-            }
+            navigate(staffLanding(data.role), { replace: true });
           }
         } catch (error) {
           console.error('Error loading profile:', error);
@@ -94,11 +93,7 @@ function RoleBasedRedirect() {
         }
       } else {
         // Profile already loaded
-        if (userProfile.role === 'technician') {
-          navigate('/technician', { replace: true });
-        } else {
-          navigate('/admin', { replace: true });
-        }
+        navigate(staffLanding(userProfile.role), { replace: true });
       }
     }
 
@@ -133,7 +128,7 @@ function App() {
       const expiresAt=getEmailCodeSessionExpiry(session);
       if(expiresAt!==null && expiresAt<=Date.now()){
         useAuthStore.getState().logout();
-        await supabase.auth.signOut({scope:'local'}).catch(()=>{});
+        await loggedStaffSignOut(true);
       }else observe(session);
     }
     function observe(session:Session|null){
@@ -204,6 +199,7 @@ function App() {
         >
           <Route index element={<Dashboard />} />
           <Route path="technicians" element={<TechniciansPage />} />
+          <Route path="access-log" element={<AdminAccessLog />} />
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="parts" element={<PartsCatalogPage />} />
           <Route path="forms" element={<FormReference />} />
@@ -232,6 +228,9 @@ function App() {
           <Route path="tech-mode/staff" element={<Staff />} />
         </Route>
 
+        <Route path="/staff/access-log" element={
+          <ProtectedRoute allowedRoles={['sales_representative']}><SalesAccessLog /></ProtectedRoute>
+        } />
         {/* Protected Technician Routes */}
         <Route
           path="/technician/*"

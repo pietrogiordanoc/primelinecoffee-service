@@ -6,6 +6,7 @@ import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { loginSchema, type LoginInput } from '@/utils/validationSchemas';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
+import {staffLanding} from '@/lib/accessLog';
 import {markEmailCodeSession,clearEmailCodeSession} from '@/utils/emailCodeSession';
 import {acceptedEmailCodeRequest,EMAIL_CODE_REQUEST_ERROR,returnToEmailStep} from '@/utils/emailCodeRequest';
 
@@ -41,34 +42,16 @@ export default function Login() {
       setLoading(true);
       setError(null);
 
-      // Password fallback remains available until email delivery is verified.
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: data.email,
-        password: data.password,
-      });
-
-      if (authError) throw authError;
-      if (!authData.user) throw new Error('No user data returned');
+      const response=await fetch('/.netlify/functions/staff-access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'password',email:data.email,password:data.password})});
+      const result=await response.json();
+      if(!response.ok||!result.success||!result.accountId||!result.access_token||!result.refresh_token)throw new Error('Unable to sign in. Check your credentials and try again.');
       clearEmailCodeSession();
-
-      setUser(authData.user);
-
-      // Get user profile
-      const { data: userProfile, error: profileError } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', authData.user.id)
-        .single();
-
-      if (profileError) throw profileError;
-      setUserProfile(userProfile);
-
-      // Redirect by role
-      if (userProfile?.role === 'technician') {
-        navigate('/technician');
-      } else {
-        navigate('/admin');
-      }
+      const {data:authData,error:authError}=await supabase.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
+      if(authError||!authData.user||authData.user.id!==result.accountId){await supabase.auth.signOut({scope:'local'});throw new Error('Unable to establish session');}
+      const {data:userProfile,error:profileError}=await supabase.from('users').select('*').eq('id',authData.user.id).single();
+      if(profileError||!userProfile?.is_active){await supabase.auth.signOut({scope:'local'});throw new Error('Account unavailable');}
+      setUserProfile(userProfile);setUser(authData.user);
+      navigate(staffLanding(userProfile.role),{replace:true});
     } catch (err: any) {
       setError(err.message || 'Login error');
     } finally {
@@ -80,7 +63,7 @@ export default function Login() {
     event?.preventDefault();if(codeLoading)return;
     setCodeLoading(true);setCodeError('');setCode('');
     try{
-      const response=await fetch('/.netlify/functions/password-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_request',email:codeEmail.trim()})});
+      const response=await fetch('/.netlify/functions/staff-access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_request',email:codeEmail.trim()})});
       const result=await response.json();
       if(!acceptedEmailCodeRequest(response.ok,result))throw new Error(EMAIL_CODE_REQUEST_ERROR);
       setCodeRequested(true);
@@ -99,7 +82,7 @@ export default function Login() {
     event.preventDefault();if(codeLoading||!/^\d{6}$/.test(code))return;
     setCodeLoading(true);setCodeError('');
     try{
-      const response=await fetch('/.netlify/functions/password-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_verify',email:codeEmail.trim(),code})});
+      const response=await fetch('/.netlify/functions/staff-access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_verify',email:codeEmail.trim(),code})});
       const result=await response.json();
       if(!response.ok||!result.success||!result.access_token||!result.refresh_token||!result.accountId)throw new Error('Invalid code');
       markEmailCodeSession(result.accountId,result.access_token);
@@ -108,7 +91,7 @@ export default function Login() {
       const {data:profile,error:profileError}=await supabase.from('users').select('*').eq('id',data.user.id).single();
       if(profileError||!profile?.is_active){await supabase.auth.signOut({scope:'local'});throw new Error('Account unavailable');}
       setUserProfile(profile);setUser(data.user);setCode('');
-      navigate(profile.role==='technician'?'/technician':'/admin',{replace:true});
+      navigate(staffLanding(profile.role),{replace:true});
     }catch{setCode('');setCodeError('This code is incorrect, expired or no longer available. Request a new code.');}
     finally{setCodeLoading(false);}
   }

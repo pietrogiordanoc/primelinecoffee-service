@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/authStore';
 import type { UserRole } from '@/types';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { staffLanding } from '@/lib/accessLog';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 
 interface ProtectedRouteProps {
@@ -68,14 +69,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
     (userProfile.role === 'admin' || userProfile.role === 'super_admin');
 
   if (!allowedRoles.includes(userProfile.role) && !isAdminAccessingTechnicianMode) {
-    // Redirect based on role
-    if (userProfile.role === 'technician') {
-      return <Navigate to="/technician" replace />;
-    }
-    if (userProfile.role === 'admin' || userProfile.role === 'super_admin') {
-      return <Navigate to="/admin" replace />;
-    }
-    return <Navigate to="/login" replace />;
+    return <Navigate to={staffLanding(userProfile.role)} replace />;
   }
 
   return <>{children}</>;

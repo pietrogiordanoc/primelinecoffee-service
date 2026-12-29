@@ -16,8 +16,9 @@ import {
   FilePlus,
   Wrench,
   BookOpen,
+  ShieldCheck,
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 
@@ -28,7 +29,7 @@ export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await loggedStaffSignOut();
     logout();
     navigate('/login');
   };
@@ -39,6 +40,7 @@ export default function AdminLayout() {
     { name: 'Technician Mode', href: '/technician', icon: Wrench },
     { name: 'Reports', href: '/admin/reports', icon: ClipboardList },
     { name: 'Coffee Staff', href: '/admin/technicians', icon: Users },
+    { name: 'Access Log', href: '/admin/access-log', icon: ShieldCheck },
     { name: 'Companies', href: '/admin/companies', icon: Building2 },
     { name: 'Parts Catalog', href: '/admin/parts', icon: Package },
     { name: 'Forms', href: '/admin/forms', icon: FileText },
@@ -227,6 +229,9 @@ export default function AdminLayout() {
                 Prime Line Coffee Service
               </h1>
             </div>
+            <span className="hidden lg:block text-[10px] font-medium tracking-wide text-gray-500 text-right ml-4 whitespace-nowrap">
+              Vertical Field Service Operations Platform
+            </span>
           </div>
         </header>
 

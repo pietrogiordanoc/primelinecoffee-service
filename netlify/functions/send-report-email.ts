@@ -1,3 +1,5 @@
+import {isCF105Report,isCF105QualityDataKey} from '../../src/utils/cf105Quality';
+import {renderCF105QualityEmail} from '../../src/utils/cf105QualityEmail';
 import { requireStaff, AccessError, accessResponse, requireReportAccess, validId } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 import { Resend } from 'resend';
@@ -242,16 +244,20 @@ function generateEmailHtml(report: any, photoLinks: string[], appUrl: string): s
     return String(value);
   };
   
+  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] || character));
+  const qualityReport=isCF105Report(report.form_id,report.form?.name);
+  const qualityRecordsHtml=qualityReport?renderCF105QualityEmail(report.form_data):'';
+
   const formDataHtml = Object.entries(report.form_data)
-    .filter(([key]) => !['customerSignature', 'customerPrintName', 'equipmentRecords', 'summary'].includes(key)) // Render complex sections separately
+    .filter(([key]) => !['customerSignature', 'customerPrintName', 'equipmentRecords', 'summary'].includes(key) && (!qualityReport || !isCF105QualityDataKey(key))) // Render complex sections separately
     .map(
       ([key, value]) => {
         // Replace newlines with <br> for better Outlook compatibility
-        const formattedValue = formatValue(value).replace(/\n/g, '<br>');
+        const formattedValue = escapeHtml(formatValue(value)).replace(/\n/g, '<br>');
         return `
       <tr>
         <td style="padding: 12px 14px; border-bottom: 1px solid #e5e7eb; background-color: #f9fafb; font-weight: bold; color: #374151; width: 35%; font-size: 13px; font-family: Arial, sans-serif; vertical-align: top;">
-          ${key}
+          ${escapeHtml(key)}
         </td>
         <td style="padding: 12px 14px; border-bottom: 1px solid #e5e7eb; color: #1f2937; font-size: 14px; font-family: Arial, sans-serif; vertical-align: top;">
           ${formattedValue}
@@ -266,7 +272,6 @@ function generateEmailHtml(report: any, photoLinks: string[], appUrl: string): s
     ? report.form_data.equipmentRecords
     : [];
 
-  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] || character));
   const otherCount = manualParts(report.form_data).length;
   const equipmentRecordsHtml = equipmentRecords.map((equipment: any, index: number) => {
     const detailCell = (label: string, value: any, extraStyle = '') => value !== undefined && value !== null && value !== '' ? `
@@ -460,6 +465,14 @@ function generateEmailHtml(report: any, photoLinks: string[], appUrl: string): s
           ${otherCount ? `
           <tr><td style="padding:12px 20px"><div style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:14px;font-size:13px"><strong>Parts catalog review</strong><br>${otherCount} manually entered part(s). Review the Other entries in the report and update the catalog as appropriate.</div></td></tr>
           ` : ''}
+          ${qualityRecordsHtml ? `
+          <tr>
+            <td style="padding: 0 20px 20px 20px;">
+              <h3 style="margin:0 0 10px;color:#003f7f;font-size:15px">Quality Control Equipment</h3>
+              ${qualityRecordsHtml}
+            </td>
+          </tr>` : ''}
+
           ${equipmentRecordsHtml ? `
           <!-- Equipment Records -->
           <tr>

@@ -1,5 +1,6 @@
 import {logAuthStage,type AuthAction,type AuthStage} from './_shared/auth-diagnostics';
-import type {Handler} from '@netlify/functions';
+import type {Handler,HandlerEvent} from '@netlify/functions';
+import {accessMetadata,recordAccess,type AccessMeta} from './_shared/access-log';
 import {isIP} from 'node:net';
 import {createClient} from '@supabase/supabase-js';
 import {Resend} from 'resend';
@@ -9,7 +10,7 @@ const headers={'Content-Type':'application/json','Cache-Control':'no-store','Ref
 const response=(statusCode:number,body:Record<string,unknown>)=>({statusCode,headers,body:JSON.stringify(body)});
 const allowedOrigins=new Set([RECOVERY_ORIGIN,'https://primelinecoffee-service.netlify.app']);
 const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
-export const handler:Handler=async event=>{
+export async function handleRecovery(event:Pick<HandlerEvent,'httpMethod'|'headers'|'body'>,serverMeta?:AccessMeta){
  if(event.httpMethod!=='POST') return response(405,{error:'Method not allowed'});
  const origin=event.headers.origin || event.headers.Origin;
  if(origin && !allowedOrigins.has(origin)) return response(403,{error:'Access denied'});
@@ -22,9 +23,11 @@ export const handler:Handler=async event=>{
  const trace=(stage:AuthStage,error?:unknown)=>logAuthStage(action,stage,error);
  const start=Date.now();
  let loginRequestAccepted=false;
+ let auditFailure:(()=>Promise<void>)|null=null;
  // Netlify supplies this connection IP. Never trust arbitrary forwarded addresses; missing IP shares a conservative bucket.
  const rawIp=event.headers['x-nf-client-connection-ip'] || '';
- const ip=isIP(rawIp)?rawIp:'unknown';
+ const ip=serverMeta?.ip|| (isIP(rawIp)?rawIp:'unknown');
+ const accessMeta=serverMeta||accessMetadata(event.headers['user-agent'],ip);
  try{
   const url=process.env.VITE_SUPABASE_URL, service=process.env.SUPABASE_SERVICE_ROLE_KEY, anon=process.env.VITE_SUPABASE_ANON_KEY;
   if(!url){trace('supabase_url_missing');throw new Error('Recovery configuration unavailable');}
@@ -35,6 +38,8 @@ export const handler:Handler=async event=>{
   const recovery=createClient(url,anon,options);
   let resetCompleted=false;
   let verifiedAccountId:string|undefined;
+  let attemptStaffId:string|null=null;
+  if(action==='login_request'||action==='login_verify')auditFailure=()=>recordAccess(admin,service,accessMeta,action==='login_request'?'code_request_failed':'sign_in_failed','email_code',attemptStaffId);
   async function sendEmail(email:string,subject:string,html:string,text:string){
     const {data:settings,error}=await admin.from('system_settings').select('email_sender_name,email_sender_email').limit(1).maybeSingle();
     const sender=normalizeEmail(settings?.email_sender_email);
@@ -58,7 +63,9 @@ export const handler:Handler=async event=>{
   async function staff(email:string){
    const {data,error}=await admin.rpc('coffee_recovery_staff',{p_email:normalizeEmail(email)});
    if(error){trace('staff_lookup_failed',error);throw new Error('Staff account lookup unavailable');}
-   return Array.isArray(data)&&data.length===1?data[0]:null;
+   const match=Array.isArray(data)&&data.length===1?data[0]:null;
+   if(match?.id)attemptStaffId=match.id;
+   return match;
   }
   const authUser:RecoveryDeps['authUser']=async id=>{
    const {data,error}=await admin.auth.admin.getUserById(id);
@@ -124,10 +131,12 @@ export const handler:Handler=async event=>{
    const outcome=await requestEmailLogin(loginDeps,input.email,ip);
    trace(outcome);
    loginRequestAccepted=outcome==='resend_accepted';
+   if(outcome!=='invalid_email'&&outcome!=='rate_limited')await recordAccess(admin,service,accessMeta,loginRequestAccepted?'code_requested':'code_request_failed','email_code',attemptStaffId);
   }
   else if(input.action==='login_verify'){
    const session=await verifyEmailLogin(loginDeps,input.email,input.code,ip);
    trace(session?'login_verified':'login_denied');
+   await recordAccess(admin,service,accessMeta,session?'sign_in':'sign_in_failed','email_code',session?.accountId||attemptStaffId,session?.access_token);
    return session?response(200,{success:true,...session}):response(400,{error:LOGIN_ERROR});
   }else {
    if(!validPassword(input.password)) return response(400,{error:'Choose a password with at least 12 characters (maximum 128).'});
@@ -139,6 +148,7 @@ export const handler:Handler=async event=>{
  }catch{
   // Never log email, password, token, provider response or request body.
   trace('operation_failed');
+  await auditFailure?.();
   if(input.action==='reset') return response(503,{error:RESET_ERROR});
   if(input.action==='login_verify') return response(503,{error:LOGIN_ERROR});
  }
@@ -151,3 +161,4 @@ export const handler:Handler=async event=>{
   : response(400,{error:LOGIN_REQUEST_ERROR});
  return response(200,{message:REQUEST_MESSAGE});
 };
+export const handler:Handler=event=>handleRecovery(event);

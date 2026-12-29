@@ -1,3 +1,4 @@
+import {cf105QualitySections,isCF105Report,isCF105QualityDataKey} from '@/utils/cf105Quality';
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import type { ServiceReport } from '@/types';
 
@@ -167,6 +168,8 @@ interface ReportPDFProps {
 }
 
 export default function ReportPDF({ report }: ReportPDFProps) {
+  const qualityReport=isCF105Report(report.form_id,report.form?.name);
+  const qualitySections=qualityReport?cf105QualitySections(report.form_data):[];
   const currentDate = new Date().toLocaleDateString('en-US', { 
     year: 'numeric', 
     month: 'long', 
@@ -287,7 +290,8 @@ export default function ReportPDF({ report }: ReportPDFProps) {
                 key !== 'technicianLocalTime' &&
                 key !== 'technicianTimeZone' &&
                 key !== 'customerSignature' &&
-                key !== 'customerPrintName'
+                key !== 'customerPrintName' &&
+                (!qualityReport || !isCF105QualityDataKey(key))
               )
               .map(([key, value]) => (
                 <View key={key} style={styles.tableRow}>
@@ -299,6 +303,20 @@ export default function ReportPDF({ report }: ReportPDFProps) {
               ))}
           </View>
         )}
+
+        {qualitySections.map(section=>(
+          <View key={section.key} style={styles.section}>
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+            <View style={styles.equipmentBox}>
+              {section.rows.map(row=>(
+                <View key={row.label} style={styles.tableRow}>
+                  <Text style={styles.tableLabel}>{row.label}:</Text>
+                  <Text style={styles.tableValue}>{row.value}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
 
         {/* Equipment Records */}
         {report.form_data?.equipmentRecords && Array.isArray(report.form_data.equipmentRecords) && 
