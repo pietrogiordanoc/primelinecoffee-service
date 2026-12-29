@@ -1,23 +1,16 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
-
 import en from './locales/en.json';
-import es from './locales/es.json';
 
+// Coffee Service uses US English for all application-owned interface text.
+// Do not detect the browser language or honor the previous saved language.
 i18n
-  .use(LanguageDetector)
   .use(initReactI18next)
   .init({
-    resources: {
-      en: { translation: en },
-      es: { translation: es },
-    },
+    resources: { en: { translation: en } },
+    lng: 'en',
+    supportedLngs: ['en'],
     fallbackLng: 'en',
-    detection: {
-      order: ['localStorage', 'navigator'],
-      caches: ['localStorage'],
-    },
     interpolation: {
       escapeValue: false,
     },

@@ -177,7 +177,7 @@ export default function AmendReport() {
           <div className="text-sm">
             <span className="font-semibold text-gray-700">Submitted:</span>
             <span className="text-gray-900 ml-2">
-              {report.submitted_at ? new Date(report.submitted_at).toLocaleDateString() : 'N/A'}
+              {report.submitted_at ? new Date(report.submitted_at).toLocaleDateString('en-US') : 'N/A'}
             </span>
           </div>
           {(report.amendment_count || 0) > 0 && (

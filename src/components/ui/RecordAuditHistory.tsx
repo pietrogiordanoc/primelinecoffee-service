@@ -54,7 +54,7 @@ export default function RecordAuditHistory({kind,entityId,compact=false}:{kind?:
     {loading?<p className="text-xs text-gray-500">Loading history…</p>:error?<div className="text-xs text-amber-700">History unavailable. <button type="button" className="underline" onClick={()=>setRetry(x=>x+1)}>Retry</button></div>:rows.length===0?<p className="text-xs text-gray-500">No recorded changes on this page.</p>:
       rows.map(row=><article key={row.id} className="border border-gray-200 rounded-md p-3 bg-gray-50">
         <div className="flex flex-wrap gap-2 justify-between text-xs">
-          <strong>{actionNames[row.action]||row.action}{!entityId&&' · '+row.entity_label}</strong><time dateTime={row.changed_at}>{new Date(row.changed_at).toLocaleString()}</time>
+          <strong>{actionNames[row.action]||row.action}{!entityId&&' · '+row.entity_label}</strong><time dateTime={row.changed_at}>{new Date(row.changed_at).toLocaleString('en-US')}</time>
         </div>
         <p className="text-xs text-gray-600 mt-1">By: {row.actor_name||(row.actor_id?'Authenticated user (name unavailable)':'System / unidentified')}{row.actor_role?' · '+row.actor_role.replace(/_/g,' '):''}</p>
         {Object.keys(row.changes||{}).length>0&&<><button type="button" aria-expanded={expanded===row.id} onClick={()=>setExpanded(expanded===row.id?null:row.id)} className="text-xs text-primary-700 underline mt-2">{expanded===row.id?'Hide changes':'View changes ('+Object.keys(row.changes).length+')'}</button>

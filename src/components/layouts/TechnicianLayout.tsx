@@ -3,7 +3,6 @@ import { Home, ClipboardList, LogOut, Users, ArrowLeft } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
-import LanguageToggle from '@/components/ui/LanguageToggle';
 import { useTranslation } from 'react-i18next';
 
 export default function TechnicianLayout() {
@@ -75,7 +74,6 @@ export default function TechnicianLayout() {
               className="h-7 w-auto"
             />
             <div className="flex-1" />
-            <LanguageToggle />
             <div>
               <p className="text-xs font-medium text-gray-900 leading-tight text-right">{userProfile?.full_name}</p>
               <p className="text-xs text-gray-500 leading-tight text-right">

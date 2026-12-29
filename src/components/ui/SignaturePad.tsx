@@ -147,7 +147,7 @@ export default function SignaturePad({
         {isEmpty && !loadingImage && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <p className="text-xs md:text-sm text-gray-400">
-              ✍️ Firme aquí con su dedo o mouse
+              ✍️ Sign here with your finger or mouse
             </p>
           </div>
         )}
@@ -157,7 +157,7 @@ export default function SignaturePad({
             type="button"
             onClick={clearSignature}
             className="absolute top-2 right-2 p-1.5 bg-white rounded-full shadow-md hover:bg-gray-100 transition"
-            title="Borrar firma"
+            title="Clear signature" aria-label="Clear signature"
           >
             <RotateCcw className="w-4 h-4 text-gray-600" />
           </button>
@@ -170,7 +170,7 @@ export default function SignaturePad({
       
       {!isEmpty && !loadingImage && !loadError && (
         <p className="mt-1 text-xs text-green-600">
-          ✓ Firma capturada
+          ✓ Signature captured
         </p>
       )}
     </div>

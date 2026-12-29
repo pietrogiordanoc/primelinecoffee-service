@@ -49,7 +49,7 @@ export default function CompanyServiceHistory({companyId}:{companyId:string}) {
     const equipment=Array.isArray(data.equipmentRecords)?data.equipmentRecords:[];
     return <article key={entry.report_code+entry.service_timestamp+i} className="rounded border bg-gray-50 p-2">
       <button type="button" aria-expanded={expanded===i} onClick={()=>setExpanded(expanded===i?null:i)} className="w-full text-left flex items-center justify-between gap-2">
-       <div><p className="text-xs font-semibold">{entry.report_code||'Service report'} · {entry.form_name}</p><p className="text-xs text-gray-500">{new Date(entry.service_timestamp).toLocaleDateString()} · {entry.technician_name||'Staff'}</p><p className="text-xs text-gray-700">{print(data.serviceType)}</p></div>
+       <div><p className="text-xs font-semibold">{entry.report_code||'Service report'} · {entry.form_name}</p><p className="text-xs text-gray-500">{new Date(entry.service_timestamp).toLocaleDateString('en-US')} · {entry.technician_name||'Staff'}</p><p className="text-xs text-gray-700">{print(data.serviceType)}</p></div>
        {expanded===i?<ChevronUp className="w-4 h-4"/>:<ChevronDown className="w-4 h-4"/>}
       </button>
       {expanded===i&&<div className="text-xs space-y-2 mt-2 border-t pt-2 break-words">
