@@ -1,3 +1,4 @@
+import { companyAuthHeaders } from '@/utils/companyAuth';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -544,7 +545,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
       // Use Netlify function to create company
       const response = await fetch('/.netlify/functions/upsert-company', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await companyAuthHeaders(),
         body: JSON.stringify({
           name: data.name,
           address: data.address || null,

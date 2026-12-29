@@ -1,3 +1,5 @@
+import RecordAuditHistory, { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
+import { companyAuthHeaders } from '@/utils/companyAuth';
 import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
 import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
@@ -109,7 +111,7 @@ export default function CompaniesPage() {
     try {
       const response = await fetch('/.netlify/functions/delete-company', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await companyAuthHeaders(),
         body: JSON.stringify({ company_id: company.id }),
       });
 
@@ -136,6 +138,7 @@ export default function CompaniesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Companies</h1>
+        <AuditHistoryButton kind="company" />
         <Button onClick={() => setIsModalOpen(true)} size="sm" className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1" />
           Add
@@ -617,7 +620,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
 
       const response = await fetch('/.netlify/functions/upsert-company', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await companyAuthHeaders(),
         body: JSON.stringify(payload),
       });
 
@@ -752,6 +755,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
             </div>
           </div>
 
+          {company && isOpen && <RecordAuditHistory kind="company" entityId={company.id} compact />}
           <div className="flex justify-end gap-3 pt-4">
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
