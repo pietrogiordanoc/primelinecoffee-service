@@ -20,7 +20,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
 import DuplicateWarningModal from '@/components/ui/DuplicateWarningModal';
-import { Plus, Building2, ArrowUpDown } from 'lucide-react';
+import { Plus, Building2, ArrowDown, ArrowUp, Upload, Search } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { companySchema, type CompanyInput } from '@/utils/validationSchemas';
@@ -46,7 +46,7 @@ export default function CompaniesPage() {
   const [openedCompany,setOpenedCompany]=useState<{company:Company;mode:'details'|'report'}|null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize,setPageSize]=useState<number|'fit'>('fit');
-  const calcFit=()=>window.innerWidth<1024?10:Math.min(100,Math.max(3,Math.floor((window.innerHeight-275)/125))*companyGridColumns(window.innerWidth));
+  const calcFit=()=>window.innerWidth<1024?10:Math.min(100,Math.max(3,Math.floor((window.innerHeight-200)/145))*companyGridColumns(window.innerWidth));
   const [fitSize,setFitSize]=useState(calcFit);
   const itemsPerPage=pageSize==='fit'?fitSize:pageSize;
   useEffect(()=>{const update=()=>setFitSize(calcFit());window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update)},[]);
@@ -105,12 +105,14 @@ export default function CompaniesPage() {
   const startIndex = (activePage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const paginatedCustomerGroups = customerGroups.slice(startIndex, endIndex);
+  const branchCount=companies.filter(c=>c.is_branch||c.parent_company_id).length;
+  const mainCompanyCount=companies.length-branchCount;
   const displayedCompanyCount = customerGroups.reduce((count, group) => count + 1 + group.branches.length, 0);
   const filteredCompanyCount = salesFilter === 'all' ? displayedCompanyCount : customerGroups.reduce((count,group)=>count+Number(matchesCompany(group.parent))+group.branches.length,0);
   const hasBranches = displayedCompanyCount !== customerGroups.length || filteredCompanyCount !== customerGroups.length;
   useEffect(() => { if (activePage !== currentPage) setCurrentPage(activePage); }, [activePage, currentPage]);
   const pagination = (position: 'top' | 'bottom') => (
-    <ListPagination position={position} page={activePage} pageSize={itemsPerPage} total={customerGroups.length}
+    <ListPagination grouped position={position} page={activePage} pageSize={itemsPerPage} total={customerGroups.length}
       itemLabel={hasBranches ? 'company groups' : 'companies'} detail={hasBranches ? `${filteredCompanyCount} companies and locations in results` : undefined}
       onPageChange={page => { setCurrentPage(page); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }}
       fitSize={fitSize} fitSelected={pageSize==='fit'} onFitChange={()=>{setPageSize('fit');setCurrentPage(1)}}
@@ -178,67 +180,36 @@ export default function CompaniesPage() {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900">Companies</h1>
-        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2">
-          <AuditHistoryButton kind="company" />
-          <Button size="sm" variant="secondary" onClick={()=>setImportOpen(true)}>Import / Review</Button>
-          <Button onClick={() => setIsModalOpen(true)} size="sm">
-            <Plus className="w-4 h-4 mr-1" /> Add
-          </Button>
+    <div className="space-y-2.5">
+      {/* One compact desktop toolbar; wrap only when the actual viewport is too narrow. */}
+      <div className="flex flex-wrap items-center gap-2 xl:gap-2.5" aria-label="Company directory toolbar">
+        <div className="flex items-center shrink-0 gap-3 pr-1" aria-label="Full directory metrics">
+          <h1 className="text-sm font-semibold text-gray-700 leading-none">Companies <span className="text-xl tabular-nums text-gray-900 ml-0.5">{mainCompanyCount.toLocaleString('en-US')}</span></h1>
+          <div className="text-xs text-gray-600 border-l border-gray-200 pl-3 leading-none whitespace-nowrap">Branches <span className="text-xl font-semibold tabular-nums text-gray-900 ml-0.5">{branchCount.toLocaleString('en-US')}</span></div>
         </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Input aria-label="Search companies" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies, Ship To, salesperson…"/>
-        <select aria-label="Company status" className="border rounded-lg px-3 py-2 text-sm" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+        <div className="relative flex-1 min-w-[155px]">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"/>
+          <input aria-label="Search companies" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies…" className="w-full h-9 border border-gray-300 bg-white rounded-lg pl-8 pr-2 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"/>
+        </div>
+        <select aria-label="Company status" className="h-9 shrink-0 border border-gray-300 bg-white rounded-lg px-2 text-sm" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
           <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
         </select>
-        <select aria-label="Sales representative" className="max-w-full border rounded-lg px-3 py-2 text-sm" value={salesFilter} onChange={e=>setSalesFilter(e.target.value)}>
-          <option value="all">All sales representatives</option>
+        <select aria-label="Sales representative" className="h-9 w-[154px] max-w-full shrink-0 border border-gray-300 bg-white rounded-lg px-2 text-sm" value={salesFilter} onChange={e=>setSalesFilter(e.target.value)}>
+          <option value="all">All sales reps</option>
           <option value="no-salesperson">No salesperson</option>
           {salesLinkReady && <option value="unlinked">Not linked to staff</option>}
           {sourceOptions.length>0&&<optgroup label="Imported salesperson">{sourceOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>}
           {salesLinkReady&&salesReps.length>0&&<optgroup label="Linked staff representative">{salesReps.map(rep=><option key={rep.id} value={`staff:${rep.id}`}>{rep.full_name}{!rep.is_active?' (inactive)':''}</option>)}</optgroup>}
         </select>
-      </div>
-      {/* Sort Controls & Pagination */}
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <button
-          onClick={() => handleSort('name')}
-          className={`flex items-center gap-0.5 px-2 py-1 border rounded transition ${
-            sortField === 'name'
-              ? 'bg-primary-50 border-primary-500 text-primary-700'
-              : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-          }`}
-        >
-          Name
-          {sortField === 'name' && <ArrowUpDown className="w-3 h-3" />}
-        </button>
-        <button
-          onClick={() => handleSort('city')}
-          className={`flex items-center gap-0.5 px-2 py-1 border rounded transition ${
-            sortField === 'city'
-              ? 'bg-primary-50 border-primary-500 text-primary-700'
-              : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-          }`}
-        >
-          City
-          {sortField === 'city' && <ArrowUpDown className="w-3 h-3" />}
-        </button>
-        <button
-          onClick={() => handleSort('contact_name')}
-          className={`flex items-center gap-0.5 px-2 py-1 border rounded transition ${
-            sortField === 'contact_name'
-              ? 'bg-primary-50 border-primary-500 text-primary-700'
-              : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
-          }`}
-        >
-          Contact
-          {sortField === 'contact_name' && <ArrowUpDown className="w-3 h-3" />}
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <select aria-label="Sort companies by" value={sortField} onChange={e=>{setSortField(e.target.value as SortField);setSortDirection('asc')}} className="h-9 max-w-[105px] border border-gray-300 bg-white rounded-lg px-2 text-sm"><option value="name">Name</option><option value="city">City</option><option value="contact_name">Contact</option><option value="customer_code">Company code</option></select>
+          <button type="button" aria-label={sortDirection==='asc'?'Sort descending':'Sort ascending'} title={sortDirection==='asc'?'Ascending · click to reverse':'Descending · click to reverse'} onClick={()=>handleSort(sortField)} className="h-9 w-8 flex items-center justify-center rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-gray-50">{sortDirection==='asc'?<ArrowDown className="w-4 h-4"/>:<ArrowUp className="w-4 h-4"/>}</button>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto" aria-label="Company management actions">
+          <AuditHistoryButton kind="company" toolbar />
+          <button type="button" onClick={()=>setImportOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 whitespace-nowrap"><Upload className="w-4 h-4"/>Import / Review</button>
+          <Button onClick={() => setIsModalOpen(true)} size="sm" className="h-9 whitespace-nowrap"><Plus className="w-4 h-4 mr-1" /> Add</Button>
+        </div>
       </div>
 
       <div ref={listTop} className="scroll-mt-4">

@@ -65,9 +65,9 @@ export default function RecordAuditHistory({kind,entityId,compact=false}:{kind?:
   </div>}
  </section>;
 }
-export function AuditHistoryButton({kind}:{kind:AuditKind}) {
+export function AuditHistoryButton({kind,toolbar=false}:{kind:AuditKind;toolbar?:boolean}) {
  const [open,setOpen]=useState(false);
- return <><button type="button" onClick={()=>setOpen(true)} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"><History className="h-4 w-4"/> Activity log</button>
+ return <><button type="button" onClick={()=>setOpen(true)} className={toolbar?"inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 whitespace-nowrap":"inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"}><History className="h-4 w-4"/> Activity log</button>
  <Modal isOpen={open} onClose={()=>setOpen(false)} title={kind==='company'?'Company activity log':'Report activity log'} size="lg">
   {open&&<RecordAuditHistory kind={kind}/>}
  </Modal></>;
