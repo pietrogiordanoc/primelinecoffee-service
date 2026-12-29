@@ -1,3 +1,4 @@
+import { restoreEquipmentAttachments, restoreAttachment, restoreQuality, mediaPayload, ensureUploadsComplete, makeReportSaveRequest, type DraftSnapshot, type PendingReportSave } from '@/utils/reportDraft';
 import { restoreReportSignature, persistReportSignature } from '@/utils/reportSignature';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState, useRef } from 'react';
@@ -90,6 +91,10 @@ export default function FillReportCF105() {
 
   const isEditMode = window.location.pathname.includes('/edit');
   const editReportId = isEditMode ? reportId : null;
+  const generatedReportId = useRef(crypto.randomUUID());
+  const draftSnapshot = useRef<DraftSnapshot | null>(null);
+  const pendingReportSave = useRef<PendingReportSave | null>(null);
+  const saveInProgress = useRef(false);
 
   const [form, setForm] = useState<DynamicForm | null>(null);
   const [loading, setLoading] = useState(true);
@@ -246,31 +251,17 @@ export default function FillReportCF105() {
       setServiceType(d.serviceType || '');
       setSalesRepresentativeId(d.salesRepresentativeId || report.sales_representative_id || '');
       setAdditionalNotes(d.additionalNotes || '');
-      setEspresso({ ...emptyQuality(), ...(d.espresso || {}) });
-      setCoffee({ ...emptyQuality(), ...(d.coffee || {}) });
+      setEspresso(restoreQuality(emptyQuality(),d,'espresso'));
+      setCoffee(restoreQuality(emptyQuality(),d,'coffee'));
       setCustomerPrintName(d.customerPrintName || '');
 
       setCustomerSignature(restoreReportSignature(report.signature_url, d.customerSignature));
 
-      const { data: reportPhotos } = await supabase
-        .from('report_photos')
-        .select('*')
-        .eq('report_id', id);
+      const {data:reportPhotos,error:photosError}=await supabase.from('report_photos').select('*').eq('report_id',id).order('order_index');
+      if(photosError || !reportPhotos) throw photosError || new Error('Unable to load draft attachments');
+      setPhotos(reportPhotos.map(restoreAttachment));
+      draftSnapshot.current={updatedAt:report.updated_at || null,photoIds:reportPhotos.map(photo=>photo.id)};
 
-      if (reportPhotos) {
-        setPhotos(
-          reportPhotos.map((p) => ({
-            id: p.id,
-            file_url: p.file_url,
-            thumbnail_url: p.thumbnail_url || p.file_url,
-            file_name: p.file_name,
-            file_size: p.file_size,
-            mime_type: p.mime_type,
-            type: p.mime_type?.startsWith('video/') ? 'video' as const : 'photo' as const,
-            duration: p.duration || undefined,
-          }))
-        );
-      }
     } catch (error) {
       console.error('Error loading draft report:', error);
       await alert('Failed to load draft report. Please try again.', 'Error');
@@ -332,11 +323,8 @@ export default function FillReportCF105() {
   }
 
   function removePhoto(id: string) {
-    const photo = photos.find((p) => p.id === id);
-    if (photo?.file_name) {
-      supabase.storage.from('service-photos').remove([photo.file_name]).catch((err) => console.error(err));
-    }
-    setPhotos((prev) => prev.filter((p) => p.id !== id));
+    // Defer database attachment removal until save; do not destroy stored media.
+    setPhotos(prev=>prev.filter(photo=>photo.id!==id));
   }
 
   async function handleCameraCapture(blob: Blob) {
@@ -454,6 +442,8 @@ export default function FillReportCF105() {
     //   return;
     // }
 
+    if(saveInProgress.current) return;
+    saveInProgress.current=true;
     try {
       isDraft ? setSavingDraft(true) : setSubmitting(true);
 
@@ -501,15 +491,17 @@ export default function FillReportCF105() {
         coffee_filterStatus: coffee.filterStatus,
       };
 
-      const { data: techData } = await supabase
-        .from('technicians')
-        .select('id')
-        .eq('user_id', userProfile?.id)
-        .single();
-
-      const technicianId = techData?.id || null;
-
-      const signatureUrl = await persistReportSignature(customerSignature, isDraft, async (signature) => {
+      const snapshot=draftSnapshot.current;
+      if(isEditMode && !snapshot) throw new Error('Draft attachments were not loaded. Reopen the draft before saving.');
+      const originalIds=snapshot?.photoIds || [];
+      ensureUploadsComplete(photos);
+      const args=await makeReportSaveRequest(pendingReportSave,{
+        p_report_id:editReportId || generatedReportId.current,p_existing:isEditMode,
+        p_expected_updated_at:snapshot?.updatedAt || null,p_expected_photo_ids:originalIds,
+        p_form_id:isEditMode?null:CF105_FORM_ID,p_company_id:isEditMode?null:companyId,
+        p_sales_representative_id:salesRepresentativeId||null,p_status:isDraft?'draft':'submitted',
+        p_form_data:reportData,p_photos:photos.map(photo=>mediaPayload(photo,originalIds))
+      },customerSignature,() => persistReportSignature(customerSignature, isDraft, async (signature) => {
         const response = await fetch(signature);
         const blob = await response.blob();
         const signaturePath = `signatures/signature_${Date.now()}_${userProfile?.id || 'unknown'}.png`;
@@ -518,73 +510,12 @@ export default function FillReportCF105() {
         if (uploadError) throw new Error('Could not upload the signature. Please try again; your signature is still here.');
         const { data } = supabase.storage.from('service-reports').getPublicUrl(signaturePath);
         return data.publicUrl;
-      });
+      }));
+      const {data:result,error:saveError}=await supabase.rpc('coffee_save_report',args);
+      if(saveError || !result?.id) throw saveError || new Error('Report could not be saved');
+      const reportRecordId=result.id as string;
 
-      let reportRecordId: string;
-
-      if (isEditMode && editReportId) {
-        const { data: updateData, error: updateError } = await supabase
-          .from('service_reports')
-          .update({
-            sales_representative_id: salesRepresentativeId || null,
-            status: isDraft ? 'draft' : 'submitted',
-            form_data: reportData,
-            signature_url: signatureUrl || null,
-            submitted_at: isDraft ? null : new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', editReportId)
-          .select('id')
-          .single();
-
-        if (updateError) throw updateError;
-        if (!updateData) throw new Error('Failed to update report');
-        reportRecordId = updateData.id;
-
-        const { error: deletePhotosError } = await supabase.from('report_photos').delete().eq('report_id', reportRecordId);
-        if (deletePhotosError) {
-          console.error('Error deleting old photo records:', deletePhotosError);
-        }
-      } else {
-        const { data: inserted, error: insertError } = await supabase
-          .from('service_reports')
-          .insert({
-            form_id: CF105_FORM_ID,
-            technician_id: technicianId,
-            company_id: companyId,
-            sales_representative_id: salesRepresentativeId || null,
-            status: isDraft ? 'draft' : 'submitted',
-            form_data: reportData,
-            signature_url: signatureUrl || null,
-            submitted_at: isDraft ? null : new Date().toISOString(),
-          })
-          .select('id')
-          .single();
-
-        if (insertError) throw insertError;
-        if (!inserted) throw new Error('Failed to create report');
-        reportRecordId = inserted.id;
-      }
-
-      if (photos.length > 0) {
-        const fileRecords = photos.map((p, index) => ({
-          report_id: reportRecordId,
-          file_url: p.file_url,
-          thumbnail_url: p.file_url,
-          file_name: p.file_name,
-          file_size: p.file_size,
-          mime_type: p.mime_type,
-          order_index: index,
-        }));
-
-        const { error: filesError } = await supabase.from('report_photos').insert(fileRecords);
-        if (filesError) {
-          console.error('Error saving photo records:', filesError);
-          throw new Error('Failed to save file records');
-        }
-      }
-
-      if (!isDraft) {
+      if (!isDraft && result.submitted_now) {
         try {
           console.log('📧 Sending notification email...');
           const emailResponse = await fetch('/.netlify/functions/send-report-email', {
@@ -619,6 +550,7 @@ export default function FillReportCF105() {
       const actionText = isDraft ? (isEditMode ? 'updating draft' : 'saving draft') : 'submitting report';
       await alert(`Error ${actionText}: ${error.message}`, 'Error');
     } finally {
+      saveInProgress.current=false;
       setSubmitting(false);
       setSavingDraft(false);
     }

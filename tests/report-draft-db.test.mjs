@@ -1,0 +1,76 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {PGlite}=await import(process.env.PGLITE_PATH || '@electric-sql/pglite');
+test('atomic report saves: role, immutable fields, media and stale draft checks, retry, rollback',async()=>{
+ const db=new PGlite();
+ const admin='a0000000-0000-0000-0000-000000000001',tech='a0000000-0000-0000-0000-000000000002',other='a0000000-0000-0000-0000-000000000003',inactive='a0000000-0000-0000-0000-000000000004';
+ const form='b0000000-0000-0000-0000-000000000001',company='b0000000-0000-0000-0000-000000000002';
+ const report='c0000000-0000-0000-0000-000000000001',report2='c0000000-0000-0000-0000-000000000002';
+ const key1='d0000000-0000-0000-0000-000000000001',key2='d0000000-0000-0000-0000-000000000002',key3='d0000000-0000-0000-0000-000000000003';
+ try{
+ await db.exec(`
+ CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth;
+ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ GRANT USAGE ON SCHEMA public,auth TO anon,authenticated;
+ CREATE TYPE public.user_role AS ENUM('technician','admin','super_admin','sales_representative');
+ CREATE TYPE public.report_status AS ENUM('draft','submitted','reviewed','completed');
+ CREATE TABLE public.users(id uuid,role public.user_role,is_active boolean);
+ CREATE TABLE public.technicians(id uuid,user_id uuid,is_active boolean);
+ CREATE TABLE public.companies(id uuid PRIMARY KEY,is_active boolean);
+ CREATE TABLE public.dynamic_forms(id uuid PRIMARY KEY,is_active boolean);
+ CREATE TABLE public.service_reports(id uuid PRIMARY KEY,form_id uuid,company_id uuid,technician_id uuid,sales_representative_id uuid,status public.report_status,form_data jsonb,signature_url text,submitted_at timestamptz,deleted_at timestamptz,updated_at timestamptz DEFAULT now());
+ CREATE TABLE public.report_photos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),report_id uuid REFERENCES public.service_reports(id) ON DELETE CASCADE,file_url text,thumbnail_url text,file_name text,file_size int,mime_type text,order_index int);
+ CREATE TABLE public.synthetic_audit(actor uuid, rel text, verb text);
+ CREATE FUNCTION public.test_audit() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$BEGIN INSERT INTO public.synthetic_audit VALUES(auth.uid(),TG_TABLE_NAME,TG_OP); RETURN NULL;END$$;
+ CREATE TRIGGER report_audit AFTER UPDATE OR INSERT ON public.service_reports FOR EACH ROW EXECUTE FUNCTION public.test_audit();
+ CREATE TRIGGER media_audit AFTER INSERT OR UPDATE OR DELETE ON public.report_photos FOR EACH ROW EXECUTE FUNCTION public.test_audit();
+ INSERT INTO public.users VALUES ('${admin}','super_admin',true),('${tech}','technician',true),('${other}','technician',true),('${inactive}','technician',false);
+ INSERT INTO public.technicians VALUES ('${tech}','${tech}',true),('${other}','${other}',true),('${inactive}','${inactive}',false);
+ INSERT INTO public.companies VALUES ('${company}',true);
+ INSERT INTO public.dynamic_forms VALUES ('${form}',true);
+ ALTER TABLE public.service_reports ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE public.report_photos ENABLE ROW LEVEL SECURITY;
+ GRANT SELECT,UPDATE ON public.service_reports TO authenticated;
+ GRANT SELECT ON public.report_photos TO authenticated;
+ CREATE POLICY draft_read ON public.service_reports FOR SELECT TO authenticated USING(technician_id=auth.uid());
+ CREATE POLICY draft_update ON public.service_reports FOR UPDATE TO authenticated USING(technician_id=auth.uid() AND status='draft') WITH CHECK(technician_id=auth.uid() AND status='draft');
+ CREATE POLICY own_media ON public.report_photos FOR SELECT TO authenticated USING(report_id IN(SELECT id FROM public.service_reports));
+ `);
+ await db.exec(await readFile(new URL('../supabase/fix-report-draft-save.sql',import.meta.url),'utf8'));
+ const auth=async id=>{await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('SET ROLE authenticated');};
+ const photos=[{file_url:'https://synthetic.invalid/1',file_name:'1.jpg',file_size:123,mime_type:'image/jpeg',equipment_key:'machine-1'},{file_url:'https://synthetic.invalid/2',file_name:'2.mp4',file_size:100,mime_type:'video/mp4',equipment_key:'machine-2',duration:8}];
+ const save=async ({id=report,existing=false,key=key1,updated=null,original=[],targetForm=form,targetCompany=company,status='draft',data={equipmentRecords:[{id:'machine-1'},{id:'machine-2'}]},media=photos}={})=>(await db.query('SELECT public.coffee_save_report($1,$2,$3,$4,$5,$6,$7,NULL,$8,$9,NULL,$10) AS result',[id,existing,key,updated,original,targetForm,targetCompany,status,JSON.stringify(data),JSON.stringify(media)])).rows[0].result;
+ await db.exec('SET ROLE anon');await assert.rejects(save(),/permission denied/);
+ await auth(inactive);await assert.rejects(save(),/Access denied/);
+ await auth(tech);assert.equal((await save()).id,report);assert.equal((await save()).already_saved,true);
+ let row=(await db.query('SELECT * FROM public.service_reports WHERE id=$1',[report])).rows[0];
+ let media=(await db.query('SELECT * FROM public.report_photos ORDER BY order_index')).rows;
+ assert.equal(media.length,2);assert.equal(media[1].coffee_equipment_key,'machine-2');assert.equal(Number(media[1].coffee_duration_seconds),8);
+ const original=media.map(p=>p.id), updated=row.updated_at;
+ // Legacy direct RLS transition fails, authenticated RPC handles it atomically.
+ await assert.rejects(db.query("UPDATE public.service_reports SET status='submitted' WHERE id=$1",[report]),/row-level security/);
+ await auth(other);await assert.rejects(save({existing:true,key:key2,updated,original,status:'submitted'}),/Access denied/);
+ await auth(tech);await assert.rejects(save({existing:true,key:key2,updated,original,targetCompany:report2,status:'submitted'}),/Cannot change/);
+ await assert.rejects(save({existing:true,key:key2,updated:new Date('2020-01-01'),original,status:'submitted'}),/draft changed/);
+ await assert.rejects(save({existing:true,key:key2,updated,original:[],status:'submitted'}),/attachments changed/);
+ // One invalid file after a valid new insert must roll back both media changes and status.
+ await assert.rejects(save({existing:true,key:key2,updated,original,status:'submitted',media:[photos[0],{file_name:'missing.jpg'}]}),/not fully uploaded/);
+ row=(await db.query('SELECT * FROM public.service_reports WHERE id=$1',[report])).rows[0];
+ assert.equal(row.status,'draft');assert.equal((await db.query('SELECT count(*)::int AS n FROM public.report_photos')).rows[0].n,2);
+ const retained={...photos[1],existing_id:media[1].id};
+ const submitted=await save({existing:true,key:key2,updated,original,status:'submitted',media:[retained]});
+ assert.equal(submitted.submitted_now,true);
+ const replay=await save({existing:true,key:key2,updated,original,status:'submitted',media:[retained]});
+ assert.equal(replay.already_saved,true);assert.equal(replay.submitted_now,false);
+ await assert.rejects(save({existing:true,key:key3,updated,original,status:'submitted'}),/no longer an editable draft/);
+ assert.equal((await db.query('SELECT status FROM public.service_reports WHERE id=$1',[report])).rows[0].status,'submitted');
+ media=(await db.query('SELECT * FROM public.report_photos')).rows;
+ assert.equal(media.length,1);assert.equal(media[0].id,retained.existing_id);
+ await auth(admin);assert.equal((await save({id:report2,key:key3,status:'submitted',media:[]})).id,report2);
+ await db.exec('RESET ROLE');
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM public.service_reports')).rows[0].n,2);
+ const actors=(await db.query('SELECT DISTINCT actor FROM public.synthetic_audit')).rows.map(x=>x.actor);
+ assert.ok(actors.includes(tech));assert.ok(actors.includes(admin));assert.ok(!actors.includes(other));
+ }finally{await db.close();}
+});
