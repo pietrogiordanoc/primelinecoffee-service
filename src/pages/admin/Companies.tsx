@@ -313,7 +313,7 @@ export default function CompaniesPage() {
                         </div>
                         <span className="text-sm font-medium text-gray-900">
                           {parent.name}
-                          {(parent.external_ship_to||parent.source_salesperson)&&<span className="block text-xs font-normal text-gray-500">{[parent.external_ship_to&&`Ship To: ${parent.external_ship_to}`,parent.source_salesperson&&`Sales: ${parent.source_salesperson}`].filter(Boolean).join(' · ')}</span>}
+                          {(parent.external_ship_to||parent.source_salesperson)&&<span className="block text-xs font-normal text-gray-500">{[parent.external_ship_to&&`Ship To: ${parent.external_ship_to}`,parent.source_salesperson&&`Salesperson: ${parent.source_salesperson}`].filter(Boolean).join(' · ')}</span>}
                           {parent.sales_representative_id&&<span className="block text-xs font-normal text-primary-700">Linked: {linkedRep(parent)?.full_name||'Staff unavailable'}{linkedRep(parent)?.is_active===false?' (inactive)':''}</span>}
                         </span>
                         <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
@@ -377,7 +377,7 @@ export default function CompaniesPage() {
                       <td className="px-3 py-2 pl-9">
                         <span className="text-sm text-gray-700">↳ {branch.branch_name || branch.city || 'Branch'}</span>
                         <span className="ml-2 text-[10px] font-medium text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">Branch</span>
-                        <div className="mt-1"><CompanyInformationBadge missing={missingCompanyInformation(branch)} />{branch.source_salesperson&&<span className="block text-xs text-gray-500">Sales: {branch.source_salesperson}</span>}{branch.sales_representative_id&&<span className="block text-xs text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</span>}</div>
+                        <div className="mt-1"><CompanyInformationBadge missing={missingCompanyInformation(branch)} />{branch.source_salesperson&&<span className="block text-xs text-gray-500">Salesperson: {branch.source_salesperson}</span>}{branch.sales_representative_id&&<span className="block text-xs text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</span>}</div>
                       </td>
                       <td className="px-3 py-2"><span className="text-xs font-mono font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">{branch.customer_code}</span></td>
                       <td className="px-3 py-2 text-sm text-gray-600">{branch.city || '-'}</td>
@@ -416,7 +416,7 @@ export default function CompaniesPage() {
                         <p className="text-xs font-semibold text-gray-900 truncate leading-none">
                           {parent.name}
                         </p>
-                        {parent.source_salesperson&&<span className="block text-[11px] text-gray-500">Sales: {parent.source_salesperson}</span>}
+                        {parent.source_salesperson&&<span className="block text-[11px] text-gray-500">Salesperson: {parent.source_salesperson}</span>}
                         {parent.sales_representative_id&&<span className="block text-[11px] text-primary-700">Linked: {linkedRep(parent)?.full_name||'Staff unavailable'}</span>}
                         <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
                         <div className="flex items-center gap-1.5 mt-0.5">
@@ -487,7 +487,7 @@ export default function CompaniesPage() {
 
                       {branches.length>0&&<div className="space-y-1.5 border-t border-gray-200 pt-2">
                         {branches.map(branch=><div key={branch.id} className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1.5 text-xs">
-                          <div><p className="font-semibold">{branch.branch_name||branch.name}</p>{branch.source_salesperson&&<p className="text-gray-500">Sales: {branch.source_salesperson}</p>}{branch.sales_representative_id&&<p className="text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</p>}</div>
+                          <div><p className="font-semibold">{branch.branch_name||branch.name}</p>{branch.source_salesperson&&<p className="text-gray-500">Salesperson: {branch.source_salesperson}</p>}{branch.sales_representative_id&&<p className="text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</p>}</div>
                           <button type="button" aria-label={`Edit ${branch.branch_name||branch.name}`} className="p-2 text-blue-600" onClick={()=>{setEditingCompany(branch);setIsModalOpen(true);}}><Edit2 className="w-4 h-4"/></button>
                         </div>)}
                       </div>}
@@ -752,7 +752,7 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
             </div>
 
             <Input {...register('external_ship_to')} label="Ship To Number"/>
-            <Input {...register('source_salesperson')} label="Imported salesperson" helperText="Original salesperson text; independent of a staff link."/>
+            <Input {...register('source_salesperson')} label="Salesperson (imported)" helperText="Original salesperson text; independent of a staff link."/>
             <label className="md:col-span-2 text-sm font-medium text-gray-700">
               Linked sales representative
               {salesLinkReady ? <select aria-label="Linked sales representative" value={selectedSalesRep} onChange={e=>setSelectedSalesRep(e.target.value)}

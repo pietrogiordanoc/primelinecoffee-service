@@ -1,4 +1,9 @@
 import CompanyServiceHistory from '@/components/ui/CompanyServiceHistory';
+import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
+import ServiceFormChoices from '@/components/ui/ServiceFormChoices';
+import { COMPANY_GRID_CLASS, COMPANY_GRID_DESKTOP_QUERY, defaultCompanyPageSize } from '@/utils/companyGrid';
+import { clampPage, pageCount } from '@/utils/pagination';
+import type { ActiveSalespersonName } from '@/utils/companySalesFilter';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { companyAuthHeaders } from '@/utils/companyAuth';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
@@ -14,7 +19,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Textarea from '@/components/ui/Textarea';
 import DuplicateWarningModal from '@/components/ui/DuplicateWarningModal';
-import { FileText, ChevronRight, Plus, ChevronDown, Search, MapPin, Phone, Mail, User, Calendar, ArrowUpDown, ChevronLeft, ChevronRight as ChevronRightIcon } from 'lucide-react';
+import { ChevronRight, Plus, ChevronDown, Search, MapPin, Phone, Mail, User, Calendar, ArrowUpDown, ChevronLeft, ChevronRight as ChevronRightIcon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { companySchema, type CompanyInput } from '@/utils/validationSchemas';
@@ -28,17 +33,49 @@ export default function TechnicianHome() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [activeSalespeople, setActiveSalespeople] = useState<ActiveSalespersonName[]>([]);
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddCompanyModalOpen, setIsAddCompanyModalOpen] = useState(false);
   const [isServiceTypeModalOpen, setIsServiceTypeModalOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage, setItemsPerPage] = useState(() => defaultCompanyPageSize(
+    typeof window !== 'undefined' && window.matchMedia(COMPANY_GRID_DESKTOP_QUERY).matches
+  ));
+  const [pageSizeChosen, setPageSizeChosen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    if (pageSizeChosen) return;
+    const media = window.matchMedia(COMPANY_GRID_DESKTOP_QUERY);
+    const update = () => setItemsPerPage(defaultCompanyPageSize(media.matches));
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [pageSizeChosen]);
 
   useEffect(() => {
     loadData();
   }, [userProfile]);
+
+  // One read-only names request (not a query for every company). RLS already
+  // permits technicians to see active sales representatives. Imported names
+  // remain available if the staff directory is temporarily inaccessible.
+  useEffect(() => {
+    let cancelled = false;
+    setActiveSalespeople([]);
+    if (userProfile?.id) {
+      void (async () => {
+        try {
+          const { data, error } = await supabase.from('users')
+            .select('id, full_name, is_active')
+            .eq('role', 'sales_representative').eq('is_active', true);
+          if (!cancelled && !error) setActiveSalespeople(data || []);
+        } catch { /* The display falls back to the imported salesperson name. */ }
+      })();
+    }
+    return () => { cancelled = true; };
+  }, [userProfile?.id]);
 
   async function loadData() {
     try {
@@ -126,10 +163,14 @@ export default function TechnicianHome() {
     }));
 
   // Pagination
-  const totalPages = Math.ceil(customerGroups.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
+  const totalPages = pageCount(customerGroups.length, itemsPerPage);
+  const activePage = clampPage(currentPage, customerGroups.length, itemsPerPage);
+  const startIndex = (activePage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const paginatedCustomerGroups = customerGroups.slice(startIndex, endIndex);
+  useEffect(() => {
+    if (activePage !== currentPage) setCurrentPage(activePage);
+  }, [activePage, currentPage]);
 
   // Reset to page 1 when search/filter changes
   useEffect(() => {
@@ -170,11 +211,13 @@ export default function TechnicianHome() {
               {sortOrder === 'asc' ? 'A-Z' : 'Z-A'}
             </button>
             <select
+              aria-label="Companies per page"
               value={itemsPerPage}
-              onChange={(e) => setItemsPerPage(Number(e.target.value))}
+              onChange={(e) => { setPageSizeChosen(true); setItemsPerPage(Number(e.target.value)); }}
               className="px-2 py-1 text-xs border border-gray-300 rounded bg-white"
             >
               <option value={10}>10</option>
+              <option value={24}>24</option>
               <option value={25}>25</option>
               <option value={50}>50</option>
             </select>
@@ -216,7 +259,7 @@ export default function TechnicianHome() {
           </Card>
         ) : (
           <>
-            <div className="space-y-1">
+            <div className={COMPANY_GRID_CLASS} aria-label="Companies">
               {paginatedCustomerGroups.map(({ parent, branches }: any) => {
               const company = parent;
               const isExpanded = expandedCompany === company.id;
@@ -225,34 +268,38 @@ export default function TechnicianHome() {
               return (
                 <div
                   key={company.id}
-                  className={`bg-white rounded border transition-all ${
+                  className={`min-w-0 bg-white rounded border transition-colors ${
                     isSelected
                       ? 'border-primary-500 shadow-sm'
                       : 'border-gray-200 hover:border-gray-300'
                   }`}
                 >
                   {/* Company Header - Always Visible */}
-                  <div
-                    className="flex items-center justify-between p-2 cursor-pointer"
-                    onClick={() => {
-                      setSelectedCompany(company);
-                      setIsServiceTypeModalOpen(true);
-                      setExpandedCompany(null); // Close expanded view
-                    }}
-                  >
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                  <div className="flex items-center gap-1 px-2">
+                    <button
+                      type="button"
+                      aria-label={`Select ${company.name} to create a service report`}
+                      aria-haspopup="dialog"
+                      className="flex items-center justify-between gap-1 flex-1 min-w-0 py-2 text-left rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600"
+                      onClick={() => {
+                        setSelectedCompany(company);
+                        setIsServiceTypeModalOpen(true);
+                        setExpandedCompany(null);
+                      }}
+                    >
+                    <span className="flex items-center gap-1.5 flex-1 min-w-0">
                       {isSelected && (
-                        <div className="w-3.5 h-3.5 rounded-full bg-primary-500 flex items-center justify-center flex-shrink-0">
+                        <span className="w-3.5 h-3.5 rounded-full bg-primary-500 flex items-center justify-center flex-shrink-0">
                           <svg className="w-2 h-2 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                           </svg>
-                        </div>
+                        </span>
                       )}
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-gray-900 truncate leading-none">
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs font-semibold text-gray-900 truncate leading-none">
                           {company.parent_company_id ? `↳ ${company.branch_name || company.city || 'Branch'}` : company.name}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
+                        </span>
+                        <span className="flex items-center gap-1.5 mt-0.5">
                           <span className="text-xs font-mono font-semibold text-indigo-600">
                             {company.customer_code}
                           </span>
@@ -270,17 +317,20 @@ export default function TechnicianHome() {
                           {company.parent_company_id && (
                             <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">Branch</span>
                           )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {/* Info button to expand details */}
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" aria-hidden="true" />
+                    </button>
+                      {/* Separate button to expand details, accessible by keyboard. */}
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedCompany(isExpanded ? null : company.id);
-                        }}
-                        className="p-1 hover:bg-gray-100 rounded transition-colors"
+                        type="button"
+                        title={isExpanded ? 'Hide company details' : 'Show company details'}
+                        aria-label={`${isExpanded ? 'Hide' : 'Show'} details for ${company.name}`}
+                        aria-expanded={isExpanded}
+                        aria-controls={`company-details-${company.id}`}
+                        onClick={() => setExpandedCompany(isExpanded ? null : company.id)}
+                        className="shrink-0 p-1 hover:bg-gray-100 rounded transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600"
                       >
                         {isExpanded ? (
                           <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
@@ -288,13 +338,11 @@ export default function TechnicianHome() {
                           <ChevronDown className="w-3.5 h-3.5 text-gray-300" />
                         )}
                       </button>
-                      <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
-                    </div>
                   </div>
 
                   {/* Company Details - Expandable */}
                   {isExpanded && (
-                    <div className="px-2 pb-1.5 space-y-1 border-t border-gray-100">
+                    <div id={`company-details-${company.id}`} className="px-2 pb-1.5 space-y-1 border-t border-gray-100">
                       {company.address && (
                         <div className="flex items-start gap-1 pt-1.5">
                           <MapPin className="w-3 h-3 text-gray-400 mt-0.5 flex-shrink-0" />
@@ -328,6 +376,7 @@ export default function TechnicianHome() {
                           </a>
                         </div>
                       )}
+                      <CompanySalespersonField company={company} staff={activeSalespeople} compact />
                       {company.last_visit && (
                         <div className="flex items-center gap-1">
                           <Calendar className="w-3 h-3 text-gray-400 flex-shrink-0" />
@@ -350,12 +399,14 @@ export default function TechnicianHome() {
                         <button
                           key={branch.id}
                           type="button"
+                          aria-label={`Select ${company.name} — ${branch.branch_name || branch.name || branch.city || 'Branch'} to create a service report`}
+                          aria-haspopup="dialog"
                           onClick={() => {
                             setSelectedCompany(branch);
                             setIsServiceTypeModalOpen(true);
                             setExpandedCompany(null);
                           }}
-                          className="w-full flex items-center justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-emerald-50"
+                          className={`w-full min-w-0 flex items-center justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 ${selectedCompany?.id===branch.id?'bg-emerald-100':''}`}
                         >
                           <span className="text-xs text-gray-700 truncate">↳ {branch.branch_name || branch.city || 'Branch'}</span>
                           <span className="flex items-center gap-1 flex-shrink-0">
@@ -375,19 +426,21 @@ export default function TechnicianHome() {
           {totalPages > 1 && (
             <div className="mt-2 flex items-center justify-between">
               <button
-                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(Math.max(1, activePage - 1))}
+                disabled={activePage === 1}
+                aria-label="Previous page"
                 className="flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 rounded bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="w-3 h-3" />
                 Prev
               </button>
               <span className="text-xs text-gray-600">
-                Page {currentPage} of {totalPages}
+                Page {activePage} of {totalPages}
               </span>
               <button
-                onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage(Math.min(totalPages, activePage + 1))}
+                disabled={activePage === totalPages}
+                aria-label="Next page"
                 className="flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 rounded bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Next
@@ -419,7 +472,8 @@ export default function TechnicianHome() {
             {/* Selected Company Info */}
             <div className="px-4 py-2.5 border-b border-gray-200 bg-gray-50">
               <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">Service for:</p>
-              <p className="text-sm font-bold text-gray-900 mt-0.5">{selectedCompany.name}</p>
+              <p className="text-sm font-bold text-gray-900 mt-0.5">{selectedCompany.name}{selectedCompany.branch_name ? ` · ${selectedCompany.branch_name}` : ''}</p>
+              <CompanySalespersonField company={selectedCompany} staff={activeSalespeople} compact />
               {selectedCompany.address && (
                 <div className="flex items-start gap-1 mt-1">
                   <MapPin className="w-3 h-3 text-gray-400 mt-0.5 flex-shrink-0" />
@@ -431,7 +485,7 @@ export default function TechnicianHome() {
             <CompanyServiceHistory key={selectedCompany.id} companyId={selectedCompany.id} />
 
             {/* Service Types List */}
-            <div className="p-3">
+            <div className="p-3 max-w-2xl mx-auto">
               <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">
                 Select Service Type
               </h3>
@@ -440,35 +494,10 @@ export default function TechnicianHome() {
                   No service types available
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-1.5">
-                  {forms.map((form) => (
-                    <button
-                      key={form.id}
-                      onClick={() => {
-                        handleStartReport(form.id);
-                        setIsServiceTypeModalOpen(false);
-                      }}
-                      className="w-full text-left p-2 rounded-lg border-2 border-gray-200 bg-white hover:border-primary-500 hover:bg-primary-50 transition-all active:scale-98"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center flex-1 min-w-0 gap-2">
-                          <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0">
-                            <FileText className="w-4 h-4" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs font-semibold text-gray-900 truncate">
-                              {form.name}
-                            </p>
-                            {form.category && (
-                              <p className="text-xs text-gray-500 truncate mt-0.5">{form.category}</p>
-                            )}
-                          </div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                      </div>
-                    </button>
-                  ))}
-                </div>
+                <ServiceFormChoices forms={forms} onSelect={formId => {
+                  handleStartReport(formId);
+                  setIsServiceTypeModalOpen(false);
+                }} />
               )}
 
               {/* Cancel Button */}

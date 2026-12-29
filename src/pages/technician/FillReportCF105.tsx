@@ -1,3 +1,5 @@
+import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
+import type { ActiveSalespersonName, CompanySalesInfo } from '@/utils/companySalesFilter';
 import { restoreEquipmentAttachments, restoreAttachment, restoreQuality, mediaPayload, ensureUploadsComplete, makeReportSaveRequest, type DraftSnapshot, type PendingReportSave } from '@/utils/reportDraft';
 import { restoreReportSignature, persistReportSignature } from '@/utils/reportSignature';
 import { staffAuthHeaders } from '@/lib/staffAuth';
@@ -110,14 +112,15 @@ export default function FillReportCF105() {
   const [salesRepresentativeId, setSalesRepresentativeId] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
 
-  const [salesReps, setSalesReps] = useState<Array<{id: string, full_name: string, email: string}>>([]);
+  const [salesReps, setSalesReps] = useState<Array<ActiveSalespersonName & {email: string}>>([]);
 
-  const [companyInfo, setCompanyInfo] = useState<{
+  const [companyInfo, setCompanyInfo] = useState<CompanySalesInfo & {
     name: string;
     contact_name: string;
     contact_email: string;
     address?: string;
     phone?: string;
+    branch_name?: string | null;
   } | null>(null);
 
   const [espresso, setEspresso] = useState<EquipmentQuality>(emptyQuality());
@@ -161,6 +164,9 @@ export default function FillReportCF105() {
       if (companyData) {
         setCompanyInfo({
           name: companyData.name || '',
+          branch_name: companyData.branch_name || null,
+          source_salesperson: companyData.source_salesperson || null,
+          sales_representative_id: companyData.sales_representative_id || null,
           contact_name: companyData.contact_name || '',
           contact_email: companyData.contact_email || '',
           address: companyData.address || '',
@@ -176,7 +182,7 @@ export default function FillReportCF105() {
     try {
       const { data, error } = await supabase
         .from('users')
-        .select('id, full_name, email')
+        .select('id, full_name, email, is_active')
         .eq('role', 'sales_representative')
         .eq('is_active', true)
         .order('full_name');
@@ -216,7 +222,7 @@ export default function FillReportCF105() {
     try {
       const { data: report, error } = await supabase
         .from('service_reports')
-        .select('*, companies(name, contact_name, contact_email, address, contact_phone)')
+        .select('*, companies(name, contact_name, contact_email, address, contact_phone, branch_name, source_salesperson, sales_representative_id)')
         .eq('id', id)
         .eq('status', 'draft')
         .single();
@@ -235,6 +241,9 @@ export default function FillReportCF105() {
       if (report.companies) {
         setCompanyInfo({
           name: report.companies.name,
+          branch_name: report.companies.branch_name || null,
+          source_salesperson: report.companies.source_salesperson || null,
+          sales_representative_id: report.companies.sales_representative_id || null,
           contact_name: report.companies.contact_name,
           contact_email: report.companies.contact_email,
           address: report.companies.address,
@@ -598,8 +607,9 @@ export default function FillReportCF105() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <p className="text-xs font-medium text-gray-600 mb-0.5">Company Name</p>
-              <p className="text-sm md:text-base font-semibold text-gray-900">{companyInfo.name}</p>
+              <p className="text-sm md:text-base font-semibold text-gray-900">{companyInfo.name}{companyInfo.branch_name ? ` · ${companyInfo.branch_name}` : ''}</p>
             </div>
+            <CompanySalespersonField company={companyInfo} staff={salesReps} />
             {companyInfo.address && (
               <div>
                 <p className="text-xs font-medium text-gray-600 mb-0.5">Address</p>

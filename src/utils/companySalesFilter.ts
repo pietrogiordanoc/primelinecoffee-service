@@ -34,3 +34,11 @@ export function exactSalesRepresentative(name: string | null | undefined, staff:
   const matches = staff.filter(rep => rep.is_active && normalizedSalesperson(rep.full_name) === key);
   return matches.length === 1 ? matches[0] : undefined;
 }
+
+export type ActiveSalespersonName = Pick<SalesRepresentative, 'id' | 'full_name' | 'is_active'>;
+
+/** Display only: never assign the report's selected sales representative. */
+export function companySalespersonName(company: CompanySalesInfo, staff: ActiveSalespersonName[]): string {
+  const linked = staff.find(rep => rep.id === company.sales_representative_id && rep.is_active === true);
+  return linked?.full_name?.trim() || company.source_salesperson?.trim() || 'Unassigned';
+}
