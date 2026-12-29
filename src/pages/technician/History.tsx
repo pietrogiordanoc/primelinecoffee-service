@@ -321,7 +321,7 @@ export default function ReportHistory() {
               <option value={50}>50</option>
             </select>
             <span className="text-xs text-gray-500">
-              {draftReports.length + submittedReports.length} total ({draftReports.length} drafts, {submittedReports.length} submitted)
+              {draftReports.length + submittedReports.length} total <span className="hidden md:inline">({draftReports.length} drafts, {submittedReports.length} submitted)</span>
             </span>
           </div>
         </div>
@@ -342,8 +342,8 @@ export default function ReportHistory() {
         <>
           {/* DRAFTS SECTION */}
           {draftReports.length > 0 && (
-            <div className="mb-4">
-              <div className="flex items-center gap-2 mb-2 px-1">
+            <div className="mb-2 md:mb-4">
+              <div className="hidden md:flex items-center gap-2 mb-2 px-1">
                 <FilePlus className="w-4 h-4 text-gray-600" />
                 <h2 className="text-sm font-semibold text-gray-900">{t('history.drafts')} ({draftReports.length})</h2>
                 <p className="text-xs text-gray-500">- {t('history.draftsHelp')}</p>
@@ -433,7 +433,7 @@ export default function ReportHistory() {
           {/* SUBMITTED REPORTS SECTION */}
           {submittedReports.length > 0 && (
             <div>
-              <div className="flex items-center gap-2 mb-2 px-1">
+              <div className="hidden md:flex items-center gap-2 mb-2 px-1">
                 <FileText className="w-4 h-4 text-gray-600" />
                 <h2 className="text-sm font-semibold text-gray-900">{t('history.submitted')} ({submittedReports.length})</h2>
                 <p className="text-xs text-gray-500">- {t('history.submittedHelp')}</p>
