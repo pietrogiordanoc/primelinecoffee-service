@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL!;
@@ -16,6 +17,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   }
 
   try {
+    const actor = await requireStaff(event, ['super_admin','admin','technician']);
     const data: CheckDuplicateRequest = JSON.parse(event.body || '{}');
 
     if (!data.name || data.name.trim() === '') {
@@ -78,6 +80,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       }),
     };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error checking duplicates:', error);
     console.error('Error stack:', error.stack);
     return {

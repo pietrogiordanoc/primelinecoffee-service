@@ -1,3 +1,5 @@
+import { isManualPart, manualParts } from '@/utils/partsCatalog';
+import { staffAuthHeaders } from '@/lib/staffAuth';
 import RecordAuditHistory from '@/components/ui/RecordAuditHistory';
 import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { useEffect, useState } from 'react';
@@ -221,7 +223,7 @@ export default function ViewReport() {
       setNewComment('');
       fetch('/.netlify/functions/notify-report-event', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await staffAuthHeaders(),
         body: JSON.stringify({ reportId, eventType: 'comment', message: newComment.trim() }),
       }).catch((notificationError) => console.warn('Comment saved, but notification failed:', notificationError));
     } catch (error) {
@@ -649,6 +651,11 @@ export default function ViewReport() {
       </Card>
 
       {/* Equipment Records */}
+      {isAdmin && report.status !== 'draft' && manualParts(report.form_data).length > 0 && (
+        <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <strong>Parts catalog review:</strong> {manualParts(report.form_data).length} manually entered part(s). Review the Other parts below and add missing entries to the catalog if appropriate.
+        </div>
+      )}
       {report.form_data.equipmentRecords && Array.isArray(report.form_data.equipmentRecords) && 
         (report.form_data.equipmentRecords as any[]).map((equipment, index) => (
           <Card key={index}>
@@ -715,7 +722,8 @@ export default function ViewReport() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 md:gap-2">
                     {equipment.parts_used.map((part: any, partIndex: number) => (
                       <div key={partIndex} className="text-xs md:text-sm text-gray-900 bg-gray-50 rounded px-2 md:px-3 py-1.5 md:py-2">
-                        {part.name} <span className="text-gray-500">x{part.quantity}</span>
+                        {part.code && <span className="font-semibold text-primary-700 mr-1">{part.code}</span>}{part.name} <span className="text-gray-500">x{part.quantity}</span>
+                        {isManualPart(part) && <span className="ml-1 inline-block rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-medium">Other</span>}
                       </div>
                     ))}
                   </div>

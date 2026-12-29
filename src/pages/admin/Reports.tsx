@@ -1,3 +1,4 @@
+import { manualParts } from '@/utils/partsCatalog';
 import { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
 import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
 import { missingCompanyInformation, type CompanyInformation } from '@/utils/companyCompleteness';
@@ -40,6 +41,7 @@ export default function ReportsPage() {
   const [itemsPerPage, setItemsPerPage] = useState(25);
   const [companyMissingByReport, setCompanyMissingByReport] = useState<Record<string, string[]>>({});
   const [companyCheckUnavailable, setCompanyCheckUnavailable] = useState(false);
+  const [manualPartsByReport, setManualPartsByReport] = useState<Record<string, number>>({});
 
   useEffect(() => {
     loadReports();
@@ -284,12 +286,13 @@ export default function ReportsPage() {
   useEffect(() => {
     let cancelled = false;
     setCompanyMissingByReport({});
+    setManualPartsByReport({});
     setCompanyCheckUnavailable(false);
     if (!visibleReportIds) return;
     async function checkCompanyInformation() {
       const { data, error } = await supabase
         .from('service_reports')
-        .select('id, company:companies(name,address,city,state,postal_code,contact_name,contact_phone,contact_email,is_branch,parent_company_id,branch_name)')
+        .select('id, form_data, company:companies(name,address,city,state,postal_code,contact_name,contact_phone,contact_email,is_branch,parent_company_id,branch_name)')
         .in('id', visibleReportIds.split(','));
       if (cancelled) return;
       if (error || !data) {
@@ -297,11 +300,14 @@ export default function ReportsPage() {
         return;
       }
       const result: Record<string, string[]> = {};
+      const manual: Record<string, number> = {};
       for (const row of data) {
+        manual[row.id] = manualParts(row.form_data).length;
         const company = Array.isArray(row.company) ? row.company[0] : row.company;
         if (company) result[row.id] = missingCompanyInformation(company as CompanyInformation);
       }
       setCompanyMissingByReport(result);
+      setManualPartsByReport(manual);
       if (Object.keys(result).length !== visibleReportIds.split(',').length) setCompanyCheckUnavailable(true);
     }
     void checkCompanyInformation().catch(() => {
@@ -692,6 +698,7 @@ export default function ReportsPage() {
                         {report.company_name}
                       </div>
                       <CompanyInformationBadge missing={companyMissingByReport[report.id]} />
+                      {report.status !== 'draft' && Boolean(manualPartsByReport[report.id]) && <span className="inline-block mt-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Other parts ({manualPartsByReport[report.id]})</span>}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">{report.technician_name}</div>
@@ -767,6 +774,7 @@ export default function ReportsPage() {
                           {formatDate(report.created_at, 'PP')}
                         </p>
                         <CompanyInformationBadge missing={companyMissingByReport[report.id]} />
+                      {report.status !== 'draft' && Boolean(manualPartsByReport[report.id]) && <span className="inline-block mt-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Other parts ({manualPartsByReport[report.id]})</span>}
                       </div>
                     </div>
                     <div className="flex items-center gap-1">

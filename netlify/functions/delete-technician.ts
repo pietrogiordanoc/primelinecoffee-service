@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL!;
@@ -14,6 +15,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   }
 
   try {
+    const actor = await requireStaff(event, ['super_admin','admin']);
     const { user_id, technician_id }: DeleteData = JSON.parse(event.body || '{}');
 
     if (!user_id || !technician_id) {
@@ -23,6 +25,12 @@ const handler: Handler = async (event: HandlerEvent) => {
       };
     }
 
+    const target = await requireManageTarget(actor,user_id);
+    if(target.id === actor.id) throw new AccessError(403,'Cannot delete your own account');
+    if(technician_id !== user_id) {
+      const tech=await resolveTechnician(technician_id);
+      if(tech.user_id !== user_id) throw new AccessError(400,'Technician and user do not match');
+    }
     // Delete from technicians table
     const techResponse = await fetch(`${SUPABASE_URL}/rest/v1/technicians?id=eq.${technician_id}`, {
       method: 'DELETE',
@@ -75,6 +83,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       body: JSON.stringify({ success: true, message: 'Technician deleted successfully' }),
     };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error deleting technician:', error);
     return {
       statusCode: 500,

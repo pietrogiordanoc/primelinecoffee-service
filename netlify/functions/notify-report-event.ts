@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, requireReportAccess, validId } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 import { Resend } from 'resend';
 import { createClient } from '@supabase/supabase-js';
@@ -16,6 +17,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   });
 
   try {
+    const actor = await requireStaff(event, ['super_admin','admin','technician']);
     const { reportId, eventType, message } = JSON.parse(event.body || '{}') as {
       reportId?: string;
       eventType?: EventType;
@@ -25,6 +27,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       return { statusCode: 400, body: JSON.stringify({ error: 'Missing or invalid report event data' }) };
     }
 
+    await requireReportAccess(actor, reportId);
     const { data: settings } = await supabase.from('system_settings').select('*').single();
     if (!settings?.email_notifications_enabled) return { statusCode: 200, body: JSON.stringify({ sent: false, reason: 'disabled' }) };
 
@@ -68,6 +71,7 @@ const handler: Handler = async (event: HandlerEvent) => {
     if (emailError) throw emailError;
     return { statusCode: 200, body: JSON.stringify({ sent: true, emailId: emailData?.id }) };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error notifying report event:', error);
     return { statusCode: 500, body: JSON.stringify({ error: error.message || 'Failed to notify report event' }) };
   }

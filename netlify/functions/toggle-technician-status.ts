@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL!;
@@ -14,6 +15,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   }
 
   try {
+    const actor = await requireStaff(event, ['super_admin','admin']);
     const { technician_id, is_active }: ToggleData = JSON.parse(event.body || '{}');
 
     if (!technician_id) {
@@ -24,6 +26,9 @@ const handler: Handler = async (event: HandlerEvent) => {
     }
 
     // Update technician status
+    const tech=await resolveTechnician(technician_id);
+    const target=await requireManageTarget(actor,tech.user_id);
+    if(target.id===actor.id || typeof is_active !== 'boolean') throw new AccessError(400,'Invalid status change');
     const response = await fetch(`${SUPABASE_URL}/rest/v1/technicians?id=eq.${technician_id}`, {
       method: 'PATCH',
       headers: {
@@ -45,6 +50,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       body: JSON.stringify({ success: true, message: 'Technician status updated successfully' }),
     };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error toggling technician:', error);
     return {
       statusCode: 500,

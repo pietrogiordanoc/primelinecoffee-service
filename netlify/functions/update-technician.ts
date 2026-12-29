@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL!;
@@ -18,6 +19,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   }
 
   try {
+    const actor = await requireStaff(event, ['super_admin','admin']);
     const data: UpdateTechnicianData = JSON.parse(event.body || '{}');
 
     if (!data.user_id || !data.full_name) {
@@ -27,11 +29,13 @@ const handler: Handler = async (event: HandlerEvent) => {
       };
     }
 
+    const target = await requireManageTarget(actor, data.user_id);
+    checkRequestedRole(actor, data.role || target.role);
     // Update user record
     const updateData: any = {
       full_name: data.full_name,
       phone: data.phone || null,
-      role: data.role || 'technician',
+      role: data.role || target.role,
     };
 
     // Only include email if provided (it's an auth-related field)
@@ -79,6 +83,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       body: JSON.stringify({ success: true, message: 'Technician updated successfully' }),
     };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error updating technician:', error);
     return {
       statusCode: 500,

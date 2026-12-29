@@ -13,6 +13,7 @@ import Login from '@/pages/auth/Login';
 import Dashboard from '@/pages/admin/Dashboard';
 import TechniciansPage from '@/pages/admin/Technicians';
 import CompaniesPage from '@/pages/admin/Companies';
+import PartsCatalogPage from '@/pages/admin/PartsCatalog';
 import FormReference from '@/pages/admin/FormReference';
 import ReportsPage from '@/pages/admin/Reports';
 import TrashPage from '@/pages/admin/Trash';
@@ -155,6 +156,7 @@ function App() {
           <Route index element={<Dashboard />} />
           <Route path="technicians" element={<TechniciansPage />} />
           <Route path="companies" element={<CompaniesPage />} />
+          <Route path="parts" element={<PartsCatalogPage />} />
           <Route path="forms" element={<FormReference />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="reports/:reportId" element={<ViewReport />} />

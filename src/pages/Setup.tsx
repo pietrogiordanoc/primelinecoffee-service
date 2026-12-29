@@ -1,3 +1,4 @@
+import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -20,7 +21,7 @@ export default function Setup() {
     try {
       const response = await fetch('/.netlify/functions/create-admin', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await staffAuthHeaders(),
         body: JSON.stringify(formData),
       });
 

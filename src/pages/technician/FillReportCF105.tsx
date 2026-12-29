@@ -1,3 +1,4 @@
+import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -594,7 +595,7 @@ export default function FillReportCF105() {
           console.log('📧 Sending notification email...');
           const emailResponse = await fetch('/.netlify/functions/send-report-email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: await staffAuthHeaders(),
             body: JSON.stringify({ reportId: reportRecordId }),
           });
           

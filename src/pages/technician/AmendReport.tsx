@@ -1,3 +1,4 @@
+import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -106,7 +107,7 @@ export default function AmendReport() {
 
       fetch('/.netlify/functions/notify-report-event', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await staffAuthHeaders(),
         body: JSON.stringify({
           reportId,
           eventType: 'amendment',

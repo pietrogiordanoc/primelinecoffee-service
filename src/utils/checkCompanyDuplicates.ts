@@ -1,3 +1,4 @@
+import { staffAuthHeaders } from '@/lib/staffAuth';
 import type { DuplicateCheckResult } from '@/types';
 
 export async function checkCompanyDuplicates(
@@ -7,7 +8,7 @@ export async function checkCompanyDuplicates(
 ): Promise<DuplicateCheckResult[]> {
   const response = await fetch('/.netlify/functions/check-duplicate-customer', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await staffAuthHeaders(),
     body: JSON.stringify({ name, city, phone }),
   });
 

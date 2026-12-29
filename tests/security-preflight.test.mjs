@@ -1,0 +1,58 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {PGlite}=await import(process.env.PGLITE_PATH || '@electric-sql/pglite');
+test('real-data privacy: anonymous listing blocked, exact UUID share, active staff directory, signup and profile role guard',async()=>{
+ const db=new PGlite();
+ const a='a0000000-0000-0000-0000-000000000001', b='a0000000-0000-0000-0000-000000000002', c='a0000000-0000-0000-0000-000000000003', d='a0000000-0000-0000-0000-000000000004';
+ try{
+ await db.exec(`
+ CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth; CREATE SCHEMA storage;
+ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ GRANT USAGE ON SCHEMA public,auth,storage TO anon,authenticated;
+ CREATE TYPE public.user_role AS ENUM('technician','admin','super_admin','sales_representative');
+ CREATE TABLE auth.users(id uuid, email text,raw_user_meta_data jsonb);
+ CREATE TABLE public.users(id uuid PRIMARY KEY,email text,full_name text,role public.user_role,is_active boolean,phone text,created_at timestamptz);
+ CREATE TABLE public.companies(id uuid PRIMARY KEY,name text,address text,city text,state text,is_active boolean,contact_email text);
+ CREATE TABLE public.technicians(id uuid PRIMARY KEY,user_id uuid,is_active boolean,can_view_all_reports boolean);
+ CREATE TABLE public.dynamic_forms(id uuid PRIMARY KEY,name text);
+ CREATE TABLE public.service_reports(id uuid PRIMARY KEY,report_code text,status text,submitted_at timestamptz,deleted_at timestamptz,form_id uuid,company_id uuid,technician_id uuid,sales_representative_id uuid,form_data jsonb,signature_url text,notes text);
+ CREATE TABLE public.report_photos(id uuid,report_id uuid,file_url text,thumbnail_url text,file_name text,mime_type text,order_index int);
+ CREATE TABLE public.form_fields(id uuid); CREATE TABLE public.technician_companies(id uuid); CREATE TABLE public.activity_logs(id uuid); CREATE TABLE public.email_logs(id uuid); CREATE TABLE public.system_settings(technicians_can_view_staff boolean);
+ CREATE TABLE storage.objects(bucket_id text); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+ CREATE VIEW public.report_summary AS SELECT * FROM public.service_reports;
+ CREATE VIEW public.report_trash AS SELECT * FROM public.service_reports WHERE deleted_at IS NOT NULL;
+ CREATE FUNCTION public.get_all_staff() RETURNS TABLE(id uuid,user_id uuid,full_name text,email text,phone text,role public.user_role,is_active boolean,can_view_all_reports boolean,created_at timestamptz) LANGUAGE sql AS $$SELECT NULL::uuid,NULL::uuid,NULL::text,NULL::text,NULL::text,NULL::public.user_role,NULL::boolean,NULL::boolean,NULL::timestamptz WHERE false$$;
+ GRANT ALL ON ALL TABLES IN SCHEMA public TO anon,authenticated;
+ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY; ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY; ALTER TABLE public.service_reports ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE public.report_photos ENABLE ROW LEVEL SECURITY; ALTER TABLE public.technicians ENABLE ROW LEVEL SECURITY; ALTER TABLE public.dynamic_forms ENABLE ROW LEVEL SECURITY;
+ CREATE POLICY "Public can view users" ON public.users FOR SELECT USING(true);
+ CREATE POLICY "Public can view companies" ON public.companies FOR SELECT USING(true);
+ CREATE POLICY "Public can view service reports" ON public.service_reports FOR SELECT USING(true);
+ CREATE POLICY "Users can view own profile" ON public.users FOR SELECT USING(auth.uid()=id);
+ CREATE POLICY "Users can update own profile" ON public.users FOR UPDATE USING(auth.uid()=id);
+ CREATE POLICY staff_companies ON public.companies FOR SELECT TO authenticated USING(true);
+ INSERT INTO public.users VALUES ('${a}','admin@example.invalid','Admin','super_admin',true,null,now()),('${b}','tech@example.invalid','Tech','technician',true,null,now()),('${c}','sales@example.invalid','Sales','sales_representative',true,null,now());
+ INSERT INTO public.companies VALUES ('${a}','Synthetic Company','Address','City','ST',true,'secret@example.invalid');
+ INSERT INTO public.technicians VALUES ('${b}','${b}',true,false);
+ INSERT INTO public.dynamic_forms VALUES ('${a}','Form');
+ INSERT INTO public.service_reports VALUES ('${a}','TEST','submitted',now(),NULL,'${a}','${a}','${b}','${c}','{"serviceType":"Install","secret":"omit"}','https://example.invalid','notes'),('${b}','TEST2','draft',now(),NULL,'${a}','${a}','${b}','${c}','{}',NULL,NULL);
+ INSERT INTO public.system_settings VALUES(false);
+ `);
+ await db.exec(await readFile(new URL('../supabase/harden-coffee-access.sql',import.meta.url),'utf8'));
+ await db.exec('CREATE TRIGGER signup AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user()');
+ await db.query("INSERT INTO auth.users VALUES($1,'new@example.invalid','{\"role\":\"super_admin\"}')",[d]);
+ assert.deepEqual((await db.query('SELECT role,is_active FROM public.users WHERE id=$1',[d])).rows,[{role:'technician',is_active:false}]);
+ await db.exec('SET ROLE anon');
+ for(const table of ['users','companies','service_reports','report_summary','report_trash','report_photos']) await assert.rejects(db.query('SELECT * FROM public.'+table),/permission denied/);
+ const share=(await db.query('SELECT public.coffee_shared_report($1) AS r',[a])).rows[0].r;
+ assert.equal(share.company.name,'Synthetic Company');assert.equal(share.company.contact_email,undefined);assert.equal(share.form_data.secret,undefined);
+ assert.equal((await db.query('SELECT public.coffee_shared_report($1) AS r',[b])).rows[0].r,null);
+ await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[b]);await db.exec('SET ROLE authenticated');
+ await assert.rejects(db.query("UPDATE public.users SET role='super_admin' WHERE id=$1",[b]),/Profile security fields/);
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM public.companies')).rows[0].n,1);
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM public.users WHERE role='sales_representative'")).rows[0].n,1);
+ await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[d]);await db.exec('SET ROLE authenticated');
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM public.companies')).rows[0].n,0);
+ }finally {await db.close();}
+});

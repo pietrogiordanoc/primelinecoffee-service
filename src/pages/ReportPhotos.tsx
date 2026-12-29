@@ -28,21 +28,9 @@ export default function ReportPhotos() {
         return;
       }
 
-      // Load complete report with all relations
+      // Existing public link grants access to this report only; no anonymous table listing.
       const { data: reportData, error: reportError } = await supabase
-        .from('service_reports')
-        .select(`
-          *,
-          form:dynamic_forms(name),
-          company:companies(name, address, city, state, contact_name, contact_email, contact_phone),
-          technician:technicians!left(
-            user:users(full_name, email)
-          ),
-          sales_representative:users!sales_representative_id(full_name, email),
-          photos:report_photos(*)
-        `)
-        .eq('id', reportId)
-        .maybeSingle();
+        .rpc('coffee_shared_report', { p_report_id: reportId });
 
       if (reportError) throw reportError;
       if (!reportData) {

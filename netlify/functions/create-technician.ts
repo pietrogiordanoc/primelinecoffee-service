@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL!;
@@ -10,6 +11,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   }
 
   try {
+    const actor = await requireStaff(event, ['super_admin','admin']);
     const { full_name, email, password, phone, role, specialization, certifications } = JSON.parse(
       event.body || '{}'
     );
@@ -22,6 +24,7 @@ const handler: Handler = async (event: HandlerEvent) => {
     }
 
     // Create auth user using admin endpoint (already confirmed, no email verification needed)
+    checkRequestedRole(actor, role || 'technician');
     const createUserResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
       method: 'POST',
       headers: {
@@ -64,13 +67,14 @@ const handler: Handler = async (event: HandlerEvent) => {
       },
       body: JSON.stringify({
         role: role || 'technician',
+        is_active: true,
         full_name,
         phone: phone || null
       }),
     });
 
     if (!updateUserResponse.ok) {
-      console.error('Failed to update user:', await updateUserResponse.text());
+      throw new Error('Failed to activate staff member');
     }
 
     // Insert into technicians table ONLY if role is technician
@@ -103,6 +107,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       body: JSON.stringify({ success: true, userId }),
     };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error creating technician:', error);
     return {
       statusCode: 500,

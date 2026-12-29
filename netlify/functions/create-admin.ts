@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL!;
@@ -10,6 +11,7 @@ const handler: Handler = async (event: HandlerEvent) => {
   }
 
   try {
+    const actor = await requireStaff(event, ['super_admin']);
     const { full_name, email, password, phone } = JSON.parse(event.body || '{}');
 
     if (!full_name || !email || !password) {
@@ -19,52 +21,15 @@ const handler: Handler = async (event: HandlerEvent) => {
       };
     }
 
-    // Use normal signUp (this triggers the trigger correctly and hashes password properly)
-    const signUpResponse = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': ANON_KEY,
-      },
-      body: JSON.stringify({
-        email,
-        password,
-        data: {
-          full_name,
-          role: 'admin',
-          phone: phone || null
-        },
-      }),
+    const createResponse = await fetch(SUPABASE_URL+'/auth/v1/admin/users', {
+      method:'POST', headers:{'Content-Type':'application/json',apikey:SERVICE_ROLE_KEY,Authorization:'Bearer '+SERVICE_ROLE_KEY},
+      body:JSON.stringify({email,password,email_confirm:true,user_metadata:{full_name,phone:phone||null}})
     });
-
-    const signUpData = await signUpResponse.json();
-
-    if (!signUpResponse.ok) {
-      console.error('SignUp error:', signUpResponse.status, signUpData);
-      throw new Error(signUpData.msg || signUpData.message || signUpData.error_description || 'Failed to create user');
-    }
-
-    const userId = signUpData.user?.id;
-
-    if (!userId) {
-      throw new Error('No user ID returned');
-    }
-
-    // Confirm email using service role
-    await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${SERVICE_ROLE_KEY}`,
-        'apikey': SERVICE_ROLE_KEY,
-      },
-      body: JSON.stringify({
-        email_confirm: true
-      }),
-    });
-
+    if(!createResponse.ok) throw new Error('Failed to create admin account');
+    const {id:userId}=await createResponse.json();
+    if(!userId) throw new Error('No user ID returned');
     // Update role to admin in public.users (trigger should have created it as technician)
-    await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${userId}`, {
+    const activated = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${userId}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -73,10 +38,11 @@ const handler: Handler = async (event: HandlerEvent) => {
         'Prefer': 'return=minimal',
       },
       body: JSON.stringify({
-        role: 'admin'
+        role: 'admin', is_active: true, phone:phone||null
       }),
     });
 
+    if(!activated.ok) throw new Error('Failed to activate admin account');
     return {
       statusCode: 200,
       body: JSON.stringify({ 
@@ -85,6 +51,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       }),
     };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error:', error);
     return {
       statusCode: 500,

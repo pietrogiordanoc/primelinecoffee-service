@@ -1,3 +1,5 @@
+import CompanyServiceHistory from '@/components/ui/CompanyServiceHistory';
+import { staffAuthHeaders } from '@/lib/staffAuth';
 import { companyAuthHeaders } from '@/utils/companyAuth';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import { useEffect, useState } from 'react';
@@ -426,6 +428,8 @@ export default function TechnicianHome() {
               )}
             </div>
 
+            <CompanyServiceHistory key={selectedCompany.id} companyId={selectedCompany.id} />
+
             {/* Service Types List */}
             <div className="p-3">
               <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">
@@ -578,7 +582,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
       try {
         await fetch('/.netlify/functions/notify-company-created', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await staffAuthHeaders(),
           body: JSON.stringify({ companyId: result.id, creatorEmail: userProfile?.email || null }),
         });
       } catch (notificationError) {

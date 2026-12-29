@@ -1,3 +1,4 @@
+import { requireStaff, AccessError, accessResponse, requireReportAccess, validId } from './_shared/staff-authorization';
 import { missingCompanyInformation } from '../../src/utils/companyCompleteness';
 import { Handler, HandlerEvent } from '@netlify/functions';
 import { Resend } from 'resend';
@@ -21,17 +22,20 @@ const handler: Handler = async (event: HandlerEvent) => {
   );
 
   try {
-    const { companyId, creatorEmail } = JSON.parse(event.body || '{}');
+    const actor = await requireStaff(event, ['super_admin','admin','technician']);
+    const { companyId } = JSON.parse(event.body || '{}');
+    const creatorEmail = actor.email;
     if (!companyId) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Missing companyId' }) };
     }
 
+    validId(companyId);
     const [{ data: settings }, { data: company, error: companyError }] = await Promise.all([
       supabase.from('system_settings').select('*').single(),
       supabase.from('companies').select('*').eq('id', companyId).single(),
     ]);
 
-    if (companyError || !company) throw new Error('Customer not found');
+    if (companyError || !company || (actor.role==='technician' && !company.is_active)) throw new Error('Customer not found');
     if (!settings?.email_notifications_enabled) {
       return { statusCode: 200, body: JSON.stringify({ sent: false, reason: 'disabled' }) };
     }
@@ -98,6 +102,7 @@ const handler: Handler = async (event: HandlerEvent) => {
 
     return { statusCode: 200, body: JSON.stringify({ sent: true, emailId: emailData?.id }) };
   } catch (error: any) {
+    if(error instanceof AccessError) return accessResponse(error);
     console.error('Error notifying admins about customer:', error);
     return { statusCode: 500, body: JSON.stringify({ error: error.message || 'Failed to notify admins' }) };
   }
