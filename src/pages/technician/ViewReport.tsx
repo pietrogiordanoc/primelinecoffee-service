@@ -1,3 +1,4 @@
+import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -73,7 +74,7 @@ export default function ViewReport() {
         .select(`
           *,
           form:dynamic_forms(name),
-          company:companies(name, address, city, state, contact_name, contact_email, contact_phone),
+          company:companies(name, address, city, state, postal_code, contact_name, contact_email, contact_phone, is_branch, parent_company_id, branch_name),
           technician:technicians!left(
             user:users(full_name, email)
           ),
@@ -509,6 +510,20 @@ export default function ViewReport() {
           <p className="text-xs md:text-sm text-gray-500 truncate">{report.form?.name}</p>
         </div>
       </div>
+
+      {report.company && missingCompanyInformation(report.company).length > 0 && (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-semibold">Company information pending</p>
+            <p className="mt-1">Missing: {missingCompanyInformation(report.company).join(', ')}.</p>
+            <p className="mt-1">Administration must complete the company record. This does not prevent submitting a service report.</p>
+            {isAdmin && (
+              <Button variant="secondary" size="sm" className="mt-2" onClick={() => navigate('/admin/companies')}>Open Companies</Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Company & Technician Info - Compacto para mobile */}
       <Card>

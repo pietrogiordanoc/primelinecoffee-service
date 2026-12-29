@@ -1,3 +1,5 @@
+import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
+import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -274,6 +276,7 @@ export default function CompaniesPage() {
                         <span className="text-sm font-medium text-gray-900">
                           {parent.name}
                         </span>
+                        <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
                         {branches.length > 0 && <span className="text-[10px] text-gray-500">{branches.length} {branches.length === 1 ? 'branch' : 'branches'}</span>}
                       </div>
                     </td>
@@ -334,6 +337,7 @@ export default function CompaniesPage() {
                       <td className="px-3 py-2 pl-9">
                         <span className="text-sm text-gray-700">↳ {branch.branch_name || branch.city || 'Branch'}</span>
                         <span className="ml-2 text-[10px] font-medium text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">Branch</span>
+                        <div className="mt-1"><CompanyInformationBadge missing={missingCompanyInformation(branch)} /></div>
                       </td>
                       <td className="px-3 py-2"><span className="text-xs font-mono font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">{branch.customer_code}</span></td>
                       <td className="px-3 py-2 text-sm text-gray-600">{branch.city || '-'}</td>
@@ -372,6 +376,7 @@ export default function CompaniesPage() {
                         <p className="text-xs font-semibold text-gray-900 truncate leading-none">
                           {parent.name}
                         </p>
+                        <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className="text-xs font-mono font-semibold text-indigo-600">
                             {parent.customer_code}
