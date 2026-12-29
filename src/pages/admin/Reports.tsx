@@ -1,3 +1,5 @@
+import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
+import { missingCompanyInformation, type CompanyInformation } from '@/utils/companyCompleteness';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -35,6 +37,8 @@ export default function ReportsPage() {
   const [expandedReport, setExpandedReport] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
+  const [companyMissingByReport, setCompanyMissingByReport] = useState<Record<string, string[]>>({});
+  const [companyCheckUnavailable, setCompanyCheckUnavailable] = useState(false);
 
   useEffect(() => {
     loadReports();
@@ -274,6 +278,38 @@ export default function ReportsPage() {
   const endIndex = startIndex + itemsPerPage;
   const paginatedReports = filteredReports.slice(startIndex, endIndex);
 
+  // Read only the current page's linked companies, using report IDs (not names).
+  const visibleReportIds = paginatedReports.map(report => report.id).join(',');
+  useEffect(() => {
+    let cancelled = false;
+    setCompanyMissingByReport({});
+    setCompanyCheckUnavailable(false);
+    if (!visibleReportIds) return;
+    async function checkCompanyInformation() {
+      const { data, error } = await supabase
+        .from('service_reports')
+        .select('id, company:companies(name,address,city,state,postal_code,contact_name,contact_phone,contact_email,is_branch,parent_company_id,branch_name)')
+        .in('id', visibleReportIds.split(','));
+      if (cancelled) return;
+      if (error || !data) {
+        setCompanyCheckUnavailable(true);
+        return;
+      }
+      const result: Record<string, string[]> = {};
+      for (const row of data) {
+        const company = Array.isArray(row.company) ? row.company[0] : row.company;
+        if (company) result[row.id] = missingCompanyInformation(company as CompanyInformation);
+      }
+      setCompanyMissingByReport(result);
+      if (Object.keys(result).length !== visibleReportIds.split(',').length) setCompanyCheckUnavailable(true);
+    }
+    void checkCompanyInformation().catch(() => {
+      if (!cancelled) setCompanyCheckUnavailable(true);
+    });
+    return () => { cancelled = true; };
+  }, [visibleReportIds, reportSummaries]);
+
+
   // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
@@ -473,6 +509,10 @@ export default function ReportsPage() {
       </div>
 
       {/* Bulk Actions */}
+      {companyCheckUnavailable && (
+        <p role="status" className="text-xs text-amber-800">Some company information checks are unavailable. Reload to try again.</p>
+      )}
+
       {filteredReports.length > 0 && (
         <div className="flex items-center gap-2 px-2">
           <label className="flex items-center gap-1.5 cursor-pointer">
@@ -649,6 +689,7 @@ export default function ReportsPage() {
                       <div className="text-sm font-medium text-gray-900">
                         {report.company_name}
                       </div>
+                      <CompanyInformationBadge missing={companyMissingByReport[report.id]} />
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm text-gray-900">{report.technician_name}</div>
@@ -723,6 +764,7 @@ export default function ReportsPage() {
                         <p className="text-xs text-gray-400 truncate leading-none mt-0.5">
                           {formatDate(report.created_at, 'PP')}
                         </p>
+                        <CompanyInformationBadge missing={companyMissingByReport[report.id]} />
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
