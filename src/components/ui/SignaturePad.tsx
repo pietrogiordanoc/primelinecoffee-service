@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from 'react';
 import { cn } from '@/utils/helpers';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, PenLine, Smartphone, X, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 interface SignaturePadProps {
   value?: string;
@@ -11,14 +12,15 @@ interface SignaturePadProps {
   error?: string;
 }
 
-export default function SignaturePad({
+function SignatureCanvas({
   value,
   onChange,
   onClear,
   label,
   required,
   error,
-}: SignaturePadProps) {
+  expanded = false,
+}: SignaturePadProps & { expanded?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<number | null>(null);
   const emitted = useRef<string | null>(null);
@@ -52,7 +54,9 @@ export default function SignaturePad({
       if (!value.startsWith('data:')) img.crossOrigin = 'anonymous';
       img.onload = () => {
         if (cancelled) return;
-        ctx.drawImage(img, 0, 0, rect.width, rect.height);
+        const ratio = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
+        const width = img.naturalWidth * ratio, height = img.naturalHeight * ratio;
+        ctx.drawImage(img, (rect.width - width) / 2, (rect.height - height) / 2, width, height);
         setLoadingImage(false);
       };
       img.onerror = () => {
@@ -120,7 +124,7 @@ export default function SignaturePad({
   };
 
   return (
-    <div className="w-full">
+    <div className={cn("w-full", expanded && "flex flex-col flex-1 min-h-0")}>
       {label && (
         <label className="block text-xs md:text-sm font-medium text-gray-700 mb-1">
           {label}
@@ -128,7 +132,7 @@ export default function SignaturePad({
         </label>
       )}
       
-      <div className="relative">
+      <div className={cn("relative", expanded && "flex-1 min-h-0")}>
         <canvas
           ref={canvasRef}
           onPointerDown={startDrawing}
@@ -137,7 +141,8 @@ export default function SignaturePad({
           onPointerCancel={stopDrawing}
           onLostPointerCapture={stopDrawing}
           className={cn(
-            'w-full h-32 md:h-40 border-2 border-dashed rounded-lg bg-white cursor-crosshair touch-none',
+            'w-full border-2 border-dashed rounded-lg bg-white cursor-crosshair touch-none',
+            expanded ? 'block h-full' : 'h-32 md:h-40',
             error ? 'border-red-300' : 'border-gray-300',
             isEmpty && 'bg-gray-50'
           )}
@@ -152,7 +157,7 @@ export default function SignaturePad({
           </div>
         )}
 
-        {!isEmpty && !loadingImage && (
+        {!expanded && !isEmpty && !loadingImage && (
           <button
             type="button"
             onClick={clearSignature}
@@ -168,11 +173,107 @@ export default function SignaturePad({
       {loadError && <p className="mt-1 text-xs text-amber-700">Saved signature could not be displayed. It has not been deleted. Clear it only to sign again.</p>}
       {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
       
-      {!isEmpty && !loadingImage && !loadError && (
+      {!expanded && !isEmpty && !loadingImage && !loadError && (
         <p className="mt-1 text-xs text-green-600">
           ✓ Signature captured
         </p>
       )}
+    </div>
+  );
+}
+
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
+export default function SignaturePad(props: SignaturePadProps) {
+  const mobile = useMediaQuery('(pointer: coarse), (max-width: 767px)');
+  const landscape = useMediaQuery('(orientation: landscape)');
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [revision, setRevision] = useState(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButton.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKey);
+      trigger.current?.focus();
+    };
+  }, [open]);
+
+  function begin() {
+    setDraft(props.value || '');
+    setRevision(0);
+    setOpen(true);
+  }
+  function finish() {
+    if (!landscape) return;
+    if (draft !== (props.value || '')) {
+      props.onChange(draft);
+      if (!draft) props.onClear?.();
+    }
+    setOpen(false);
+  }
+  function restart() {
+    setDraft('');
+    setRevision(value => value + 1);
+  }
+
+  if (!mobile && !open) return <SignatureCanvas {...props} />;
+
+  return (
+    <div className="w-full">
+      {props.label && <p className="text-xs md:text-sm font-medium text-gray-700 mb-2">{props.label}{props.required && <span className="text-red-500 ml-1">*</span>}</p>}
+      <button ref={trigger} type="button" onClick={begin}
+        className="w-full flex items-center justify-center gap-2 min-h-12 border border-gray-300 rounded-lg bg-white text-sm font-medium text-gray-800 hover:bg-gray-50">
+        <PenLine className="w-5 h-5" aria-hidden="true" />
+        {props.value ? 'View / Sign again' : 'Capture signature'}
+      </button>
+      {props.value && <p className="text-xs text-green-700 mt-1 flex items-center gap-1"><Check className="w-4 h-4" aria-hidden="true" />Signature captured</p>}
+      {props.error && <p className="mt-1 text-sm text-red-600">{props.error}</p>}
+      {open && createPortal(
+        <div role="dialog" aria-modal="true" aria-label="Customer signature"
+          className="fixed inset-0 z-[100] bg-white flex flex-col gap-2"
+          style={{ paddingTop: 'max(8px, env(safe-area-inset-top))', paddingBottom: 'max(8px, env(safe-area-inset-bottom))', paddingLeft: 'max(12px, env(safe-area-inset-left))', paddingRight: 'max(12px, env(safe-area-inset-right))' }}>
+          <div className="flex items-center justify-between shrink-0 gap-2">
+            <h2 className="text-sm font-semibold text-gray-900">Customer Signature</h2>
+            <button type="button" ref={closeButton} onClick={() => setOpen(false)} aria-label="Close without saving"
+              className="flex items-center justify-center min-w-11 min-h-11 rounded-lg border border-gray-200 text-gray-700"><X className="w-5 h-5" /></button>
+          </div>
+          {landscape ? <>
+            <SignatureCanvas expanded key={revision} value={draft} onChange={setDraft} />
+            <div className="flex justify-between gap-3 shrink-0">
+              <button type="button" onClick={restart} className="inline-flex items-center gap-2 px-4 min-h-11 rounded-lg border border-gray-300 font-medium text-sm text-gray-700">
+                <RotateCcw className="w-4 h-4" /> Clear / Try again
+              </button>
+              <button type="button" onClick={finish} className="inline-flex items-center gap-2 px-6 min-h-11 rounded-lg bg-primary-600 text-white font-semibold text-sm">
+                <Check className="w-5 h-5" /> Done
+              </button>
+            </div>
+          </> : <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center px-6">
+            <Smartphone className="w-14 h-14 rotate-90 text-primary-600" aria-hidden="true" />
+            <h3 className="text-lg font-semibold text-gray-900">Rotate your phone</h3>
+            <p className="text-sm text-gray-600">Turn your device horizontally for a larger signing area. If needed, unlock screen rotation.</p>
+          </div>}
+        </div>, document.body)}
     </div>
   );
 }

@@ -37,6 +37,18 @@ const createTechnicianSchema = z.object({
 
 type TechnicianFormInput = z.infer<typeof editTechnicianSchema> | z.infer<typeof createTechnicianSchema>;
 
+const roleBadges: Record<string, {label:string; color:string}> = {
+  super_admin: {label:'Super Admin',color:'bg-purple-100 text-purple-800'},
+  admin: {label:'Admin',color:'bg-blue-100 text-blue-800'},
+  technician: {label:'Technician',color:'bg-teal-100 text-teal-800'},
+  sales_representative: {label:'Sales Rep',color:'bg-orange-100 text-orange-800'},
+};
+
+function RoleBadge({role}:{role?:string}) {
+  const badge=roleBadges[role || ''] || {label:'Unknown role',color:'bg-gray-100 text-gray-700'};
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${badge.color}`}>{badge.label}</span>;
+}
+
 export default function TechniciansPage() {
   const { technicians, setTechnicians, loading, setLoading } = useTechnicianStore();
   const { confirm, alert } = useConfirm();
@@ -501,17 +513,7 @@ export default function TechniciansPage() {
                       {isExternalStaffEmail(technician.user?.email)&&<span className={`inline-block text-xs mt-1 ${technician.user?.allow_external_email_login?'text-green-700':'text-amber-700'}`}>{technician.user?.allow_external_email_login?'External email codes allowed':'External email codes disabled'}</span>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                        technician.user?.role === 'super_admin' ? 'bg-purple-100 text-purple-700' :
-                        technician.user?.role === 'admin' ? 'bg-blue-100 text-blue-700' :
-                        technician.user?.role === 'sales_representative' ? 'bg-orange-100 text-orange-700' :
-                        'bg-green-100 text-green-700'
-                      }`}>
-                        {technician.user?.role === 'super_admin' ? 'Super Admin' :
-                         technician.user?.role === 'admin' ? 'Admin' :
-                         technician.user?.role === 'sales_representative' ? 'Sales Rep' :
-                         'Technician'}
-                      </span>
+                      <RoleBadge role={technician.user?.role} />
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <p className="text-sm text-gray-600">{technician.user?.phone || '-'}</p>
@@ -612,12 +614,7 @@ export default function TechniciansPage() {
                         <p className="text-xs font-semibold text-gray-900 truncate leading-none">
                           {technician.user?.full_name}
                         </p>
-                        <p className="text-xs text-gray-400 truncate leading-none mt-0.5">
-                          {technician.user?.role === 'super_admin' ? 'Super' :
-                           technician.user?.role === 'admin' ? 'Admin' :
-                           technician.user?.role === 'sales_representative' ? 'Sales' :
-                           'Tech'}
-                        </p>
+                        <div className="mt-1"><RoleBadge role={technician.user?.role} /></div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
