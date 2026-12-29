@@ -23,9 +23,9 @@ export default function TechnicianLayout() {
   };
 
   const navigation = [
-    { name: t('nav.home'), href: '/technician', icon: Home, end: true },
-    { name: t('nav.history'), href: '/technician/history', icon: ClipboardList, end: false },
-    { name: t('nav.staff'), href: '/technician/staff', icon: Users, end: false },
+    { name: t('nav.home'), label: 'Home', href: '/technician', icon: Home, end: true },
+    { name: t('nav.history'), label: 'History', href: '/technician/history', icon: ClipboardList, end: false },
+    { name: t('nav.staff'), label: 'Staff', href: '/technician/staff', icon: Users, end: false },
   ];
 
   return (
@@ -89,7 +89,7 @@ export default function TechnicianLayout() {
 
       {/* Main content - Padding top for fixed header + admin banner + padding bottom for fixed nav */}
       <main className={cn(
-        "flex-1 overflow-y-auto bg-gray-50 pb-20",
+        "flex-1 overflow-y-auto bg-gray-50 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]",
         isAdminMode ? "pt-[80px] md:pt-[88px]" : "pt-[52px]"
       )}>
         <div className="w-full px-3 py-2 md:w-[80%] md:mx-auto md:px-6 md:py-6">
@@ -97,50 +97,18 @@ export default function TechnicianLayout() {
         </div>
       </main>
 
-      {/* Bottom navigation - Fixed on mobile, modern app style */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg md:relative md:shadow-none">
-        <div className="flex justify-around items-center h-16">
+      <nav aria-label="Technician navigation" className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 md:relative"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+        <div className="grid grid-cols-4 items-stretch h-[60px] px-1">
           {navigation.map((item) => (
-            <NavLink
-              key={item.name}
-              to={item.href}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  'flex flex-col items-center justify-center flex-1 h-full transition-all',
-                  isActive
-                    ? 'text-primary-600'
-                    : 'text-gray-400 hover:text-primary-500'
-                )
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <item.icon
-                    className={cn(
-                      'w-6 h-6 mb-1 transition-all',
-                      isActive ? 'text-primary-600 scale-110' : 'text-gray-400'
-                    )}
-                    strokeWidth={isActive ? 2.5 : 2}
-                  />
-                  <span className={cn(
-                    'text-xs font-medium',
-                    isActive ? 'text-primary-600' : 'text-gray-500'
-                  )}>
-                    {item.name}
-                  </span>
-                </>
-              )}
+            <NavLink key={item.href} to={item.href} end={item.end} aria-label={item.name}
+              className={({isActive}) => cn('flex min-w-0 flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600', isActive ? 'text-primary-700' : 'text-gray-500 hover:text-primary-600')}>
+              {({isActive}) => <><item.icon aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.5 : 2}/><span className="text-[10px] sm:text-xs font-medium leading-none whitespace-nowrap">{item.label}</span></>}
             </NavLink>
           ))}
-          
-          {/* Logout button */}
-          <button
-            onClick={handleLogout}
-            className="flex flex-col items-center justify-center flex-1 h-full text-gray-400 hover:text-red-500 transition-all"
-          >
-            <LogOut className="w-6 h-6 mb-1" strokeWidth={2} />
-            <span className="text-xs font-medium text-gray-500">Logout</span>
+          <button type="button" aria-label="Sign out" onClick={handleLogout}
+            className="flex min-w-0 flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg text-gray-500 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600">
+            <LogOut aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={2}/><span className="text-[10px] sm:text-xs font-medium leading-none whitespace-nowrap">Sign out</span>
           </button>
         </div>
       </nav>

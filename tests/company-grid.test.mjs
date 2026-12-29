@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPANY_GRID_CLASS, COMPANY_GRID_DESKTOP_QUERY, defaultCompanyPageSize } from '../src/utils/companyGrid.ts';
+import { COMPANY_GRID_CLASS, COMPANY_GRID_DESKTOP_QUERY, defaultCompanyPageSize, fitCompanyPageSize, companyGridColumns } from '../src/utils/companyGrid.ts';
 import { clampPage, resultRange } from '../src/utils/pagination.ts';
 import { readFile } from 'node:fs/promises';
 
@@ -25,5 +25,23 @@ test('both parent and branch selection keep accessible native controls and actua
   assert.match(home,/aria-expanded=\{isExpanded\}/);
   assert.match(home,/aria-haspopup="dialog"/);
   assert.match(home,/company=\$\{selectedCompany\.id\}/);
-  assert.match(home,/pageSizeChosen/);
+  assert.match(home,/pageSizeMode/);
+  assert.match(home,/Fit screen/);
+  assert.match(home,/window.addEventListener\('resize', update\)/);
+});
+
+test('Fit screen uses available height and columns while preserving ten on mobile',()=>{
+  assert.equal(fitCompanyPageSize(1873,947),48);
+  assert.equal(fitCompanyPageSize(1920,1080),56);
+  assert.equal(fitCompanyPageSize(1366,768),27);
+  assert.equal(fitCompanyPageSize(1100,768),18);
+  assert.equal(fitCompanyPageSize(768,947),10);
+  assert.equal(fitCompanyPageSize(390,844),10);
+  assert.equal(companyGridColumns(1024),2);
+  assert.equal(companyGridColumns(1280),3);
+  assert.equal(companyGridColumns(1536),4);
+  assert.equal(fitCompanyPageSize(1873,400),12);
+  assert.equal(fitCompanyPageSize(3000,5000),120);
+  assert.deepEqual(resultRange(768,48,16),[721,768]);
+  assert.equal(clampPage(32,768,48),16);
 });

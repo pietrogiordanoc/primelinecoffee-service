@@ -1,7 +1,7 @@
 import CompanyServiceHistory from '@/components/ui/CompanyServiceHistory';
 import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
 import ServiceFormChoices from '@/components/ui/ServiceFormChoices';
-import { COMPANY_GRID_CLASS, COMPANY_GRID_DESKTOP_QUERY, defaultCompanyPageSize } from '@/utils/companyGrid';
+import { COMPANY_GRID_CLASS, fitCompanyPageSize } from '@/utils/companyGrid';
 import { clampPage, pageCount } from '@/utils/pagination';
 import type { ActiveSalespersonName } from '@/utils/companySalesFilter';
 import { staffAuthHeaders } from '@/lib/staffAuth';
@@ -39,20 +39,28 @@ export default function TechnicianHome() {
   const [isAddCompanyModalOpen, setIsAddCompanyModalOpen] = useState(false);
   const [isServiceTypeModalOpen, setIsServiceTypeModalOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [itemsPerPage, setItemsPerPage] = useState(() => defaultCompanyPageSize(
-    typeof window !== 'undefined' && window.matchMedia(COMPANY_GRID_DESKTOP_QUERY).matches
-  ));
-  const [pageSizeChosen, setPageSizeChosen] = useState(false);
+  const [fitSize, setFitSize] = useState(() => typeof window !== 'undefined'
+    ? fitCompanyPageSize(window.innerWidth, window.innerHeight) : 10);
+  const [pageSizeMode, setPageSizeMode] = useState<'fit' | number>('fit');
+  const itemsPerPage = pageSizeMode === 'fit' ? fitSize : pageSizeMode;
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
-    if (pageSizeChosen) return;
-    const media = window.matchMedia(COMPANY_GRID_DESKTOP_QUERY);
-    const update = () => setItemsPerPage(defaultCompanyPageSize(media.matches));
+    let frame = 0;
+    const update = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        setFitSize(fitCompanyPageSize(window.innerWidth, window.innerHeight));
+        frame = 0;
+      });
+    };
     update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, [pageSizeChosen]);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -175,7 +183,7 @@ export default function TechnicianHome() {
   // Reset to page 1 when search/filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, sortOrder, itemsPerPage]);
+  }, [searchQuery, sortOrder]);
 
   if (loading) {
     return (
@@ -212,14 +220,19 @@ export default function TechnicianHome() {
             </button>
             <select
               aria-label="Companies per page"
-              value={itemsPerPage}
-              onChange={(e) => { setPageSizeChosen(true); setItemsPerPage(Number(e.target.value)); }}
+              value={pageSizeMode}
+              onChange={(e) => {
+                setPageSizeMode(e.target.value === 'fit' ? 'fit' : Number(e.target.value));
+                setCurrentPage(1);
+              }}
               className="px-2 py-1 text-xs border border-gray-300 rounded bg-white"
             >
+              <option value="fit">Fit screen ({fitSize})</option>
               <option value={10}>10</option>
               <option value={24}>24</option>
               <option value={25}>25</option>
               <option value={50}>50</option>
+              <option value={100}>100</option>
             </select>
             <span className="text-xs text-gray-500">
               {filteredCompanies.length} total

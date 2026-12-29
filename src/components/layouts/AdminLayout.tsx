@@ -61,7 +61,7 @@ export default function AdminLayout() {
           sidebarOpen ? 'translate-y-0' : 'translate-y-full'
         )}
       >
-        <div className="max-h-[80vh] overflow-y-auto">
+        <div className="max-h-[80vh] overflow-y-auto pb-[env(safe-area-inset-bottom,0px)]">
           {/* Handle bar */}
           <div className="flex justify-center py-3">
             <div className="w-12 h-1.5 bg-gray-300 rounded-full"></div>
@@ -227,171 +227,29 @@ export default function AdminLayout() {
         </header>
 
         {/* Page content */}
-        <main className="p-3 md:p-6 pb-20 lg:pb-6">
+        <main className="p-3 md:p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
           <Outlet />
         </main>
       </div>
 
-      {/* Bottom navigation - Mobile only, app-style */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg lg:hidden z-40">
-        <div className="flex justify-around items-center h-16">
-          <NavLink
-            to="/admin"
-            end
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center justify-center flex-1 h-full transition-all',
-                isActive
-                  ? 'text-primary-600'
-                  : 'text-gray-400 hover:text-primary-500'
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <LayoutDashboard
-                  className={cn(
-                    'w-6 h-6 mb-1 transition-all',
-                    isActive ? 'text-primary-600 scale-110' : 'text-gray-400'
-                  )}
-                  strokeWidth={isActive ? 2.5 : 2}
-                />
-                <span className={cn(
-                  'text-xs font-medium',
-                  isActive ? 'text-primary-600' : 'text-gray-500'
-                )}>
-                  Home
-                </span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/admin/companies"
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center justify-center flex-1 h-full transition-all',
-                isActive
-                  ? 'text-primary-600'
-                  : 'text-gray-400 hover:text-primary-500'
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Building2
-                  className={cn(
-                    'w-6 h-6 mb-1 transition-all',
-                    isActive ? 'text-primary-600 scale-110' : 'text-gray-400'
-                  )}
-                  strokeWidth={isActive ? 2.5 : 2}
-                />
-                <span className={cn(
-                  'text-xs font-medium',
-                  isActive ? 'text-primary-600' : 'text-gray-500'
-                )}>
-                  Companies
-                </span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/admin/technicians"
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center justify-center flex-1 h-full transition-all',
-                isActive
-                  ? 'text-primary-600'
-                  : 'text-gray-400 hover:text-primary-500'
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <Users
-                  className={cn(
-                    'w-6 h-6 mb-1 transition-all',
-                    isActive ? 'text-primary-600 scale-110' : 'text-gray-400'
-                  )}
-                  strokeWidth={isActive ? 2.5 : 2}
-                />
-                <span className={cn(
-                  'text-xs font-medium',
-                  isActive ? 'text-primary-600' : 'text-gray-500'
-                )}>
-                  Coffee Staff
-                </span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/admin/reports"
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center justify-center flex-1 h-full transition-all',
-                isActive
-                  ? 'text-primary-600'
-                  : 'text-gray-400 hover:text-primary-500'
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <ClipboardList
-                  className={cn(
-                    'w-6 h-6 mb-1 transition-all',
-                    isActive ? 'text-primary-600 scale-110' : 'text-gray-400'
-                  )}
-                  strokeWidth={isActive ? 2.5 : 2}
-                />
-                <span className={cn(
-                  'text-xs font-medium',
-                  isActive ? 'text-primary-600' : 'text-gray-500'
-                )}>
-                  Reports
-                </span>
-              </>
-            )}
-          </NavLink>
-
-          <NavLink
-            to="/admin/create-report"
-            className={({ isActive }) =>
-              cn(
-                'flex flex-col items-center justify-center flex-1 h-full transition-all',
-                isActive
-                  ? 'text-primary-600'
-                  : 'text-gray-400 hover:text-primary-500'
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <FilePlus
-                  className={cn(
-                    'w-6 h-6 mb-1 transition-all',
-                    isActive ? 'text-primary-600 scale-110' : 'text-gray-400'
-                  )}
-                  strokeWidth={isActive ? 2.5 : 2}
-                />
-                <span className={cn(
-                  'text-xs font-medium',
-                  isActive ? 'text-primary-600' : 'text-gray-500'
-                )}>
-                  + New
-                </span>
-              </>
-            )}
-          </NavLink>
-
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="flex flex-col items-center justify-center flex-1 h-full text-gray-400 hover:text-primary-500 transition-all"
-          >
-            <Menu className="w-6 h-6 mb-1" strokeWidth={2} />
-            <span className="text-xs font-medium text-gray-500">Menu</span>
+      {/* Compact mobile navigation: secondary destinations remain in Menu. */}
+      <nav aria-label="Mobile navigation" className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 lg:hidden z-40"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+        <div className="grid grid-cols-5 items-stretch h-[60px] px-1">
+          {[
+            { label: 'Home', name: 'Dashboard', href: '/admin', icon: LayoutDashboard, end: true },
+            { label: 'Companies', name: 'Companies', href: '/admin/companies', icon: Building2 },
+            { label: 'New', name: 'Create Report', href: '/admin/create-report', icon: FilePlus },
+            { label: 'Reports', name: 'Reports', href: '/admin/reports', icon: ClipboardList },
+          ].map(item => (
+            <NavLink key={item.href} to={item.href} end={item.end} aria-label={item.name}
+              className={({ isActive }) => cn('flex min-w-0 flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600', isActive ? 'text-primary-700' : 'text-gray-500 hover:text-primary-600')}>
+              {({isActive}) => <><item.icon aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.5 : 2}/><span className="text-[10px] sm:text-xs font-medium leading-none whitespace-nowrap">{item.label}</span></>}
+            </NavLink>
+          ))}
+          <button type="button" aria-label="Open menu" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}
+            className="flex min-w-0 flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg text-gray-500 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600">
+            <Menu aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={2}/><span className="text-[10px] sm:text-xs font-medium leading-none whitespace-nowrap">Menu</span>
           </button>
         </div>
       </nav>
