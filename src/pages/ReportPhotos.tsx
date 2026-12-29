@@ -4,58 +4,60 @@ import { supabase } from '@/lib/supabase';
 import Card from '@/components/ui/Card';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { formatDate } from '@/utils/dateUtils';
-import { X, ChevronLeft, ChevronRight, Download, Calendar, Building2, User, FileText, Image as ImageIcon, Play } from 'lucide-react';
+import {normalizePublicReportAmendments,type PublicReportAmendment} from '@/utils/publicReportAmendments';
+import { X, ChevronLeft, ChevronRight, Download, Calendar, Building2, User, FileText, Image as ImageIcon, Play, FilePenLine } from 'lucide-react';
 import type { ServiceReport } from '@/types';
+type SharedReport=ServiceReport & {public_amendments:PublicReportAmendment[]};
 
 export default function ReportPhotos() {
   const { reportId } = useParams<{ reportId: string }>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [report, setReport] = useState<ServiceReport | null>(null);
+  const [report, setReport] = useState<SharedReport | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<number | null>(null);
 
   useEffect(() => {
-    loadReport();
-  }, [reportId]);
-
-  async function loadReport() {
-    try {
+    let current=true;
+    async function loadReport() {
       setLoading(true);
       setError(null);
+      setReport(null);
+      setSelectedPhoto(null);
+      try {
+        if (!reportId) {
+          if(current)setError('Report ID is required');
+          return;
+        }
 
-      if (!reportId) {
-        setError('Report ID is required');
-        return;
+        // Existing public link grants access to this report only; no anonymous table listing.
+        const { data: reportData, error: reportError } = await supabase
+          .rpc('coffee_shared_report', { p_report_id: reportId });
+        if(!current)return;
+        if(reportError)throw reportError;
+        if(!reportData || String(reportData.id).toLowerCase()!==reportId.toLowerCase()){
+          setError('Report not found');
+          return;
+        }
+
+        const transformedReport: SharedReport = {
+          ...reportData,
+          form: reportData.form,
+          company: reportData.company,
+          technician: reportData.technician,
+          sales_representative: reportData.sales_representative,
+          photos: reportData.photos || [],
+          public_amendments:normalizePublicReportAmendments(reportData.public_amendments),
+        };
+        setReport(transformedReport);
+      } catch {
+        if(current)setError('This report could not be loaded.');
+      } finally {
+        if(current)setLoading(false);
       }
-
-      // Existing public link grants access to this report only; no anonymous table listing.
-      const { data: reportData, error: reportError } = await supabase
-        .rpc('coffee_shared_report', { p_report_id: reportId });
-
-      if (reportError) throw reportError;
-      if (!reportData) {
-        setError('Report not found');
-        return;
-      }
-
-      // Transform the data to match ServiceReport interface
-      const transformedReport: ServiceReport = {
-        ...reportData,
-        form: reportData.form,
-        company: reportData.company,
-        technician: reportData.technician,
-        sales_representative: reportData.sales_representative,
-        photos: reportData.photos || [],
-      };
-
-      setReport(transformedReport);
-    } catch (err: any) {
-      console.error('Error loading report:', err);
-      setError(err.message || 'Failed to load report');
-    } finally {
-      setLoading(false);
     }
-  }
+    void loadReport();
+    return ()=>{current=false;};
+  }, [reportId]);
 
   function openLightbox(index: number) {
     setSelectedPhoto(index);
@@ -105,7 +107,7 @@ export default function ReportPhotos() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedPhoto]);
 
-  if (loading) {
+  if (loading || (report && report.id.toLowerCase()!==reportId?.toLowerCase())) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <LoadingSpinner size="lg" />
@@ -218,6 +220,25 @@ export default function ReportPhotos() {
             </div>
           </div>
         </Card>
+
+        {/* Customer-facing report corrections, supplied only by the exact-share RPC. */}
+        {report.public_amendments.length>0&&<Card>
+          <div className="p-4 sm:p-5 border-l-4 border-amber-500 rounded-lg" aria-labelledby="public-amendments-title">
+            <div className="flex items-center gap-2 mb-3">
+              <FilePenLine aria-hidden="true" className="w-5 h-5 text-amber-600 flex-shrink-0"/>
+              <h2 id="public-amendments-title" className="text-sm sm:text-base font-semibold text-gray-900">Report Amendments ({report.public_amendments.length})</h2>
+            </div>
+            <div className="space-y-3">
+              {report.public_amendments.map((amendment,index)=><div key={`${amendment.created_at||'undated'}-${index}`} className="rounded-lg border border-amber-100 bg-amber-50/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <span className="text-xs font-semibold text-amber-900">Information Updated</span>
+                  {amendment.created_at&&<time dateTime={amendment.created_at} className="text-xs text-gray-600">{formatDate(amendment.created_at,'PPp')}</time>}
+                </div>
+                <p className="text-sm leading-relaxed text-gray-900 whitespace-pre-wrap break-words">{amendment.reason}</p>
+              </div>)}
+            </div>
+          </div>
+        </Card>}
 
         {/* Service Details */}
         <Card>

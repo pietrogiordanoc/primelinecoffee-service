@@ -276,7 +276,7 @@ export default function AmendReport() {
           <p className="text-amber-800">
             {amendmentType === 'void'
               ? 'Voiding a report is permanent and cannot be undone. The report will be marked as invalid.'
-              : 'This amendment will be permanently recorded and visible to all users who can view this report.'}
+              : 'This correction will be permanently recorded and shown on the shared report. Do not include private or internal information.'}
           </p>
         </div>
       </div>
