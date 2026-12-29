@@ -62,7 +62,7 @@ export default function FillReport() {
   const [technicianName, setTechnicianName] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
-  const [property, setProperty] = useState('');
+  const [property, setProperty] = useState(isEditMode ? '' : 'PLD');
   const [serviceType, setServiceType] = useState('');
   const [salesRepresentativeId, setSalesRepresentativeId] = useState('');
   
@@ -1071,6 +1071,7 @@ export default function FillReport() {
               >
                 <option value="">Select...</option>
                 <option value="Delivery">Delivery</option>
+                <option value="Installation">Installation</option>
                 <option value="Pick up">Pick up</option>
                 <option value="Service">Service</option>
                 <option value="Tune up">Tune up</option>
