@@ -1,5 +1,5 @@
-import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -16,24 +16,15 @@ import {
   Wrench,
   BookOpen,
   ShieldCheck,
+  GripVertical, ArrowUp, ArrowDown, SlidersHorizontal, Check,
 } from 'lucide-react';
 import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
+import { supabase } from '@/lib/supabase';
+import { normalizeMenuOrder, moveMenuItem } from '@/utils/adminMenuOrder';
 
-export default function AdminLayout() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { userProfile, logout } = useAuthStore();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const handleLogout = async () => {
-    await loggedStaffSignOut();
-    logout();
-    navigate('/login');
-  };
-
-  const navigation = [
+const defaultNavigation = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { name: 'Technician Mode', href: '/technician', icon: Wrench },
     { name: 'Reports', href: '/admin/reports', icon: ClipboardList },
@@ -47,6 +38,58 @@ export default function AdminLayout() {
     { name: 'Storage', href: '/admin/storage', icon: HardDrive },
     { name: 'Settings', href: '/admin/settings', icon: Settings },
   ];
+
+export default function AdminLayout() {
+  const navigate = useNavigate();
+  const { userProfile, logout } = useAuthStore();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const handleLogout = async () => {
+    await loggedStaffSignOut();
+    logout();
+    navigate('/login');
+  };
+
+  const [savedOrder,setSavedOrder]=useState<string[]>([]);
+  const [draftOrder,setDraftOrder]=useState<string[]|null>(null);
+  const [savingOrder,setSavingOrder]=useState(false);
+  const [menuAvailable,setMenuAvailable]=useState(false);
+  const [menuError,setMenuError]=useState('');
+  const dragItem=useRef<string|null>(null);
+  const canEditMenu=userProfile?.role==='super_admin';
+  const navigation=normalizeMenuOrder(defaultNavigation,savedOrder);
+  const editingNavigation=draftOrder?normalizeMenuOrder(defaultNavigation,draftOrder):navigation;
+  useEffect(()=>{
+    let cancelled=false;
+    setMenuAvailable(false);
+    setDraftOrder(null);
+    if(userProfile?.role!=='admin'&&userProfile?.role!=='super_admin')return;
+    void(async()=>{try{
+      const {data,error}=await supabase.from('coffee_admin_menu_order').select('menu_order').eq('singleton',true).single();
+      if(!cancelled&&!error&&data){setSavedOrder(normalizeMenuOrder(defaultNavigation,data.menu_order).map(item=>item.href));setMenuAvailable(true);}
+    }catch{/* Default menu remains available if settings cannot load. */}})();
+    return()=>{cancelled=true;};
+  },[userProfile?.id,userProfile?.role]);
+  function startMenuEdit(){
+    if(!canEditMenu||!menuAvailable)return;
+    setMenuError('');setDraftOrder(navigation.map(item=>item.href));
+  }
+  function moveDraft(from:string,to:string){
+    setDraftOrder(current=>current?moveMenuItem(current,from,to):current);
+  }
+  async function saveMenu(){
+    if(!canEditMenu||!draftOrder||savingOrder)return;
+    setSavingOrder(true);setMenuError('');
+    try{
+      const order=normalizeMenuOrder(defaultNavigation,draftOrder).map(item=>item.href);
+      const {data,error}=await supabase.from('coffee_admin_menu_order').update({menu_order:order,updated_at:new Date().toISOString()}).eq('singleton',true).select('menu_order').single();
+      if(error||!data)throw error||new Error('Menu save failed');
+      setSavedOrder(normalizeMenuOrder(defaultNavigation,data.menu_order).map(item=>item.href));
+      setDraftOrder(null);
+    }catch{setMenuError('Unable to save the menu. Please try again.');}
+    finally{setSavingOrder(false);}
+  }
+
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -154,8 +197,29 @@ export default function AdminLayout() {
 
 
           {/* Navigation */}
-          <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto">
-            {navigation.map((item) => (
+          {canEditMenu&&menuAvailable&&<div className="px-4 pt-3">
+            {draftOrder?<div className="space-y-2">
+              <p className="text-xs text-gray-600">Drag handles or use arrows. Save to apply.</p>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={savingOrder} onClick={()=>{setDraftOrder(null);setMenuError('')}} className="flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+                <button type="button" disabled={savingOrder} onClick={()=>void saveMenu()} className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-primary-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-50"><Check className="w-3.5 h-3.5"/>{savingOrder?'Saving…':'Save'}</button>
+              </div>
+              {menuError&&<p role="alert" className="text-xs text-red-700">{menuError}</p>}
+            </div>:<button type="button" onClick={startMenuEdit} className="w-full flex items-center gap-2 rounded-lg text-xs text-gray-500 hover:bg-gray-50 hover:text-primary-700 px-2 py-1.5">
+                <SlidersHorizontal className="w-4 h-4"/> Edit menu
+              </button>}
+          </div>}
+          <nav aria-label="Administrator menu" className="flex-1 px-4 py-3 space-y-1 overflow-y-auto">
+            {draftOrder&&canEditMenu?editingNavigation.map((item,index)=>
+              <div key={item.href} onDragOver={event=>{event.preventDefault();event.dataTransfer.dropEffect='move'}} onDrop={event=>{event.preventDefault();const from=dragItem.current;if(from)moveDraft(from,item.href);dragItem.current=null}}
+                className="group flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-1.5 py-2 text-xs text-gray-700">
+                <span draggable={!savingOrder} title="Drag to reorder" onDragStart={event=>{dragItem.current=item.href;event.dataTransfer.setData('text/plain',item.href);event.dataTransfer.effectAllowed='move'}} onDragEnd={()=>{dragItem.current=null}} className="cursor-grab active:cursor-grabbing text-gray-400 hover:text-gray-700 p-1"><GripVertical className="w-4 h-4" aria-hidden="true"/></span>
+                <item.icon className="w-4 h-4 shrink-0 text-gray-500"/>
+                <span className="flex-1 min-w-0 truncate">{item.name}</span>
+                <button type="button" aria-label={`Move ${item.name} up`} title="Move up" disabled={index===0||savingOrder} onClick={()=>moveDraft(item.href,editingNavigation[index-1].href)} className="p-1 rounded hover:bg-gray-100 disabled:opacity-25"><ArrowUp className="w-3.5 h-3.5"/></button>
+                <button type="button" aria-label={`Move ${item.name} down`} title="Move down" disabled={index===editingNavigation.length-1||savingOrder} onClick={()=>moveDraft(item.href,editingNavigation[index+1].href)} className="p-1 rounded hover:bg-gray-100 disabled:opacity-25"><ArrowDown className="w-3.5 h-3.5"/></button>
+              </div>
+            ):navigation.map((item) => (
               <NavLink
                 key={item.name}
                 to={item.href}
