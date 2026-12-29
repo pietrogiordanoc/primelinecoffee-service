@@ -47,12 +47,12 @@ export default function DuplicateWarningModal({
               }`}>
                 {isHighConfidence 
                   ? 'High Probability Duplicate' 
-                  : 'Similar Customer Found'}
+                  : 'Similar Company Found'}
               </h3>
               <p className={`text-sm ${
                 isHighConfidence ? 'text-red-700' : 'text-yellow-700'
               }`}>
-                We found {duplicates.length} similar customer{duplicates.length > 1 ? 's' : ''} in the database.
+                We found {duplicates.length} similar {duplicates.length > 1 ? 'companies' : 'company'} in the database.
                 Please review before creating "{customerName}".
               </p>
             </div>
@@ -61,7 +61,7 @@ export default function DuplicateWarningModal({
 
         {/* Existing Customers List */}
         <div className="space-y-2">
-          <h4 className="text-sm font-semibold text-gray-700">Matching Customers:</h4>
+          <h4 className="text-sm font-semibold text-gray-700">Matching Companies:</h4>
           <div className="max-h-64 overflow-y-auto space-y-2">
             {duplicates.map((duplicate) => (
               <div
@@ -143,7 +143,7 @@ export default function DuplicateWarningModal({
           </p>
           
           <div className="grid grid-cols-1 gap-2">
-            {/* Create New Customer */}
+            {/* Create New Company */}
             <button
               onClick={onCreateNew}
               className="flex items-center justify-between p-3 border-2 border-gray-300 rounded-lg hover:border-primary-500 hover:bg-primary-50 transition-all group"
@@ -153,8 +153,8 @@ export default function DuplicateWarningModal({
                   <Building2 className="w-5 h-5" />
                 </div>
                 <div className="text-left">
-                  <div className="font-semibold text-sm text-gray-900">Create New Customer</div>
-                  <div className="text-xs text-gray-500">This is a completely different customer</div>
+                  <div className="font-semibold text-sm text-gray-900">Create New Company</div>
+                  <div className="text-xs text-gray-500">This is a completely different company</div>
                 </div>
               </div>
               <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-primary-600" />

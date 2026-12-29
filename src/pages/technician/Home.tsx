@@ -1,3 +1,4 @@
+import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -150,7 +151,7 @@ export default function TechnicianHome() {
             <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
               type="text"
-              placeholder="Search customer..."
+              placeholder="Search company..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-6 pr-2.5 py-1.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-transparent text-xs bg-white"
@@ -186,7 +187,7 @@ export default function TechnicianHome() {
         {/* Select Company */}
         <div className="mt-1">
         <div className="flex items-center justify-between mb-1.5">
-          <h2 className="text-xs font-bold text-gray-700 uppercase tracking-wide">Customers</h2>
+          <h2 className="text-xs font-bold text-gray-700 uppercase tracking-wide">Companies</h2>
           <Button
             onClick={() => setIsAddCompanyModalOpen(true)}
             variant="secondary"
@@ -200,12 +201,12 @@ export default function TechnicianHome() {
           <Card>
             <div className="p-8 text-center">
               <p className="text-sm text-gray-500 mb-3">
-                {searchQuery ? 'No customers found' : 'No customers available'}
+                {searchQuery ? 'No companies found' : 'No companies available'}
               </p>
               {!searchQuery && (
                 <Button onClick={() => setIsAddCompanyModalOpen(true)} size="sm">
                   <Plus className="w-4 h-4 mr-1" />
-                  Add Customer
+                  Add Company
                 </Button>
               )}
             </div>
@@ -514,41 +515,24 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
   const watchedCity = watch('city');
   const watchedPhone = watch('contact_phone');
 
-  const checkDuplicates = async (name: string, city?: string, phone?: string) => {
-    try {
-      const response = await fetch('/.netlify/functions/check-duplicate-customer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, city, phone }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error('Duplicate check failed:', response.status, errorData);
-        throw new Error(errorData.error || errorData.details || 'Error checking duplicates');
-      }
-
-      const result = await response.json();
-      console.log('Duplicate check result:', result);
-      return result;
-    } catch (error) {
-      console.error('Error checking duplicates:', error);
-      return { hasDuplicates: false, highConfidence: [], mediumConfidence: [], allMatches: [] };
-    }
-  };
-
   const handleFormSubmit = async (data: CompanyInput) => {
-    const duplicateCheck = await checkDuplicates(data.name, data.city, data.contact_phone);
-    
-    if (duplicateCheck.hasDuplicates && duplicateCheck.highConfidence.length > 0) {
-      // Show duplicate warning modal
-      setDuplicates(duplicateCheck.allMatches);
-      setPendingData(data);
-      setShowDuplicateModal(true);
+    if (loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const matches = await checkCompanyDuplicates(data.name, data.city, data.contact_phone);
+      if (matches.length > 0) {
+        setDuplicates(matches);
+        setPendingData(data);
+        setShowDuplicateModal(true);
+        return;
+      }
+    } catch {
+      setError('Unable to check for duplicate companies. Please try again before creating a company.');
       return;
+    } finally {
+      setLoading(false);
     }
-
-    // If no duplicates, proceed to save
     await saveCompany(data, false, null);
   };
 
@@ -578,7 +562,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
       });
 
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Error creating customer');
+      if (!response.ok) throw new Error(result.error || 'Error creating company');
 
       // Fetch the created company
       const { data: newCompanyData, error: fetchError } = await supabase
@@ -606,7 +590,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
       onSuccess(newCompanyData);
       reset();
     } catch (err: any) {
-      setError(err.message || 'Error creating customer');
+      setError(err.message || 'Error creating company');
     } finally {
       setLoading(false);
     }
@@ -638,7 +622,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
 
   return (
     <>
-      <Modal isOpen={isOpen} onClose={onClose} title="New Customer" size="md">
+      <Modal isOpen={isOpen} onClose={onClose} title="New Company" size="md">
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-3">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">
@@ -648,7 +632,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
 
           <Input
             {...register('name')}
-            label="Customer Name"
+            label="Company Name"
             placeholder="Ex: Cafe Central"
             error={errors.name?.message}
             required
@@ -658,7 +642,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
             {...register('branch_name')}
             label="Branch / Location Name"
             placeholder="Only needed when creating a branch"
-            helperText="Leave blank for a main customer"
+            helperText="Leave blank for a main company"
           />
 
           <Input
@@ -715,7 +699,7 @@ function AddCompanyModal({ isOpen, onClose, onSuccess }: AddCompanyModalProps) {
           <Textarea
             {...register('notes')}
             label="Notes"
-            placeholder="Additional customer information"
+            placeholder="Additional company information"
             error={errors.notes?.message}
           />
 

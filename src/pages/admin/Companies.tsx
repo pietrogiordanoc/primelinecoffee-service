@@ -1,3 +1,4 @@
+import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useCompanyStore } from '@/stores/companyStore';
@@ -132,7 +133,7 @@ export default function CompaniesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900">Customers</h1>
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900">Companies</h1>
         <Button onClick={() => setIsModalOpen(true)} size="sm" className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1" />
           Add
@@ -572,49 +573,26 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
     }
   }, [company, isOpen, setValue, reset]);
 
-  const checkDuplicates = async (name: string, city?: string, phone?: string) => {
-    try {
-      const response = await fetch('/.netlify/functions/check-duplicate-customer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          city,
-          phone,
-          excludeId: company?.id,
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error('Duplicate check failed:', response.status, errorData);
-        throw new Error(errorData.error || errorData.details || 'Error checking duplicates');
-      }
-
-      const result = await response.json();
-      console.log('Duplicate check result:', result);
-      return result;
-    } catch (error) {
-      console.error('Error checking duplicates:', error);
-      return { hasDuplicates: false, highConfidence: [], mediumConfidence: [], allMatches: [] };
-    }
-  };
-
   const handleFormSubmit = async (data: CompanyInput) => {
-    // Only check duplicates for new customers (not when editing)
+    if (loading) return;
     if (!company) {
-      const duplicateCheck = await checkDuplicates(data.name, data.city, data.contact_phone);
-      
-      if (duplicateCheck.hasDuplicates && duplicateCheck.highConfidence.length > 0) {
-        // Show duplicate warning modal
-        setDuplicates(duplicateCheck.allMatches);
-        setPendingData(data);
-        setShowDuplicateModal(true);
+      setLoading(true);
+      setError(null);
+      try {
+        const matches = await checkCompanyDuplicates(data.name, data.city, data.contact_phone);
+        if (matches.length > 0) {
+          setDuplicates(matches);
+          setPendingData(data);
+          setShowDuplicateModal(true);
+          return;
+        }
+      } catch {
+        setError('Unable to check for duplicate companies. Please try again before creating a company.');
         return;
+      } finally {
+        setLoading(false);
       }
     }
-
-    // If no duplicates or user is editing, proceed to save
     await saveCompany(data, false, null);
   };
 
@@ -641,7 +619,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.error || 'Error saving customer');
+        throw new Error(result.error || 'Error saving company');
       }
 
       reset();
@@ -651,7 +629,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
       onClose();
       onSuccess();
     } catch (err: any) {
-      setError(err.message || 'Error saving customer');
+      setError(err.message || 'Error saving company');
     } finally {
       setLoading(false);
     }
@@ -687,7 +665,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        title={company ? 'Edit Customer' : 'Add Customer'}
+        title={company ? 'Edit Company' : 'Add Company'}
         size="lg"
       >
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
@@ -701,7 +679,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
             <div className="md:col-span-2">
               <Input
                 {...register('name')}
-                label="Customer Name"
+                label="Company Name"
                 error={errors.name?.message}
                 required
               />
@@ -712,7 +690,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
                 {...register('branch_name')}
                 label="Branch / Location Name"
                 placeholder="Only needed when creating a branch"
-                helperText="Leave blank for a main customer"
+                helperText="Leave blank for a main company"
                 error={errors.branch_name?.message}
               />
             </div>
@@ -774,7 +752,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
               Cancel
             </Button>
             <Button type="submit" loading={loading}>
-              {company ? 'Update' : 'Create'} Customer
+              {company ? 'Update' : 'Create'} Company
             </Button>
           </div>
         </form>
