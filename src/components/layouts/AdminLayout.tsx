@@ -14,6 +14,7 @@ import {
   Menu,
   X,
   FilePlus,
+  Wrench,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
@@ -34,6 +35,7 @@ export default function AdminLayout() {
   const navigation = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { name: 'Create Report', href: '/admin/create-report', icon: FilePlus },
+    { name: 'Technician Mode', href: '/technician', icon: Wrench },
     { name: 'Reports', href: '/admin/reports', icon: ClipboardList },
     { name: 'Coffee Staff', href: '/admin/technicians', icon: Users },
     { name: 'Companies', href: '/admin/companies', icon: Building2 },
