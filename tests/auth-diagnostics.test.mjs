@@ -9,7 +9,7 @@ const stubs={
 const bundle=await build({entryPoints:['netlify/functions/password-recovery.ts'],bundle:true,format:'esm',platform:'node',write:false,
  plugins:[{name:'mock-provider',setup(b){b.onResolve({filter:/^(@supabase\/supabase-js|resend|ws)$/},a=>({path:a.path,namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:stubs[a.path],loader:'js'}));}}]});
 const {handler}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
-test('every request outcome remains generic; diagnostics contain no identity, code, token or provider payload',async()=>{
+test('login accepts only Resend-confirmed requests, other outcomes are identical; diagnostics expose no secrets',async()=>{
  const email='fixture-private@example.invalid',id='fixture-private-id',otp='735219',token='fixture-private-token-hash-should-not-log',password='private-password-should-not-log';
  const active={id,email,email_confirmed_at:'confirmed'};
  let scenario='accepted';const logs=[];const originalInfo=console.info, originalTimeout=globalThis.setTimeout;
@@ -36,15 +36,20 @@ test('every request outcome remains generic; diagnostics contain no identity, co
   send:async()=>scenario==='resend_error'?{error:providerPayload}:scenario==='resend_transport'?Promise.reject({message:token,code:'ETIMEDOUT'}):scenario==='resend_no_id'?{data:{}}:{data:{id:'fixture-resend-message-id'}}
  };
  const event=(action='login_request',value=email)=>({httpMethod:'POST',headers:{origin:'https://coffeeservice.primelinecoffee.com','content-type':'application/json','x-nf-client-connection-ip':'203.0.113.1'},body:JSON.stringify({action,email:value})});
- async function outcome(testName,expected,action='login_request'){
-  scenario=testName;logs.length=0;const result=await handler(event(action));
-  assert.equal(result.statusCode,200);assert.ok(logs.some(line=>line.includes(expected)),`Missing stage ${expected}: ${logs.join('|')}`);
+ async function outcome(testName,expected,action='login_request',emailValue=email){
+  scenario=testName;logs.length=0;const result=await handler(event(action,emailValue));
+  assert.equal(result.statusCode,action==='login_request'&&testName!=='accepted'?400:200);assert.ok(logs.some(line=>line.includes(expected)),`Missing stage ${expected}: ${logs.join('|')}`);
   const log=logs.join(' ');
   for(const secret of [email,id,otp,token,password,'fixture-resend-message-id','203.0.113.1','sender@example.invalid','other@example.invalid'])assert.ok(!log.includes(secret),`Sensitive information in diagnostic: ${secret}`);
-  return result.body;
+  return result;
  }
  try{
-  const generic=await outcome('accepted','login_request resend_accepted');
+  const sent=await outcome('accepted','login_request resend_accepted');
+  assert.equal(JSON.parse(sent.body).success,true);
+  const generic=await outcome('staff_ineligible','staff_ineligible');
+  assert.equal(generic.statusCode,400);
+  assert.deepEqual(JSON.parse(generic.body),{error:'Unable to send a sign-in code. Check your email address and try again later.'});
+  assert.deepEqual(await outcome('invalid','invalid_email','login_request','not-an-email'),generic);
   for(const [name,expected] of [
    ['rate_limited','rate_limited'],['rate_error','rate_rpc_failed code=PGRST202 http=403'],
    ['staff_ineligible','staff_ineligible'],['staff_error','staff_lookup_failed code=42501'],
@@ -53,11 +58,11 @@ test('every request outcome remains generic; diagnostics contain no identity, co
    ['challenge_denied','challenge_denied'],['sender_missing','sender_not_configured'],['settings_error','sender_settings_lookup_failed'],
    ['resend_error','resend_rejected code=validation_error http=403'],['resend_transport','resend_transport_failed code=ETIMEDOUT'],
    ['resend_no_id','resend_response_unconfirmed']
-  ])assert.equal(await outcome(name,expected),generic);
+  ])assert.deepEqual(await outcome(name,expected),generic);
   const resetGeneric=await outcome('accepted','request resend_accepted','request');
-  assert.equal(await outcome('auth_unconfirmed','request auth_email_unconfirmed','request'),resetGeneric);
+  assert.deepEqual(await outcome('auth_unconfirmed','request auth_email_unconfirmed','request'),resetGeneric);
   delete process.env.VITE_SUPABASE_ANON_KEY;
-  assert.equal(await outcome('accepted','supabase_anon_key_missing'),generic);
+  assert.deepEqual(await outcome('missing_config','supabase_anon_key_missing'),generic);
  }finally{
   console.info=originalInfo;globalThis.setTimeout=originalTimeout;delete globalThis.__coffeeDiag;
   for(const key of ['VITE_SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','VITE_SUPABASE_ANON_KEY','RESEND_API_KEY']){if(original[key]===undefined)delete process.env[key];else process.env[key]=original[key];}

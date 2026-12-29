@@ -63,7 +63,8 @@ export async function finishPasswordRecovery(deps:RecoveryDeps,token:unknown,pas
  }
 }
 
-export const LOGIN_REQUEST_MESSAGE='If an active account matches that email, a sign-in code will be sent.';
+export const LOGIN_REQUEST_MESSAGE='A sign-in code has been sent. Check your inbox and spam folder.';
+export const LOGIN_REQUEST_ERROR='Unable to send a sign-in code. Check your email address and try again later.';
 export const LOGIN_ERROR='This code is incorrect, expired or no longer available. Request a new code.';
 export const validCode=(value:unknown):value is string=>typeof value==='string' && /^\d{6}$/.test(value);
 export function loginCodeEmail(code:string){

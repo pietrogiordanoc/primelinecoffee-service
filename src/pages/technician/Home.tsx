@@ -481,7 +481,7 @@ export default function TechnicianHome() {
       </div>
       </div> {/* End pt-[100px] wrapper */}
 
-      {/* Service Type Modal - Bottom Sheet */}
+      {/* Service Type Modal: bottom sheet on phones, centered dialog on desktop. */}
       {isServiceTypeModalOpen && selectedCompany && (
         <>
           {/* Backdrop */}
@@ -490,15 +490,15 @@ export default function TechnicianHome() {
             onClick={() => setIsServiceTypeModalOpen(false)}
           />
           
-          {/* Bottom Sheet */}
-          <div className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-3xl shadow-2xl max-h-[75vh] overflow-y-auto animate-slide-up">
+          {/* Responsive service selection dialog */}
+          <div role="dialog" aria-modal="true" aria-label="Select service type" className="fixed bottom-0 left-0 right-0 z-50 bg-white rounded-t-3xl shadow-xl max-h-[75vh] overflow-y-auto animate-slide-up md:bottom-auto md:top-1/2 md:left-1/2 md:right-auto md:w-[min(90vw,720px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:max-h-[85vh] md:animate-none">
             {/* Handle bar */}
-            <div className="flex justify-center py-3 border-b border-gray-200">
+            <div className="flex justify-center py-3 border-b border-gray-200 md:hidden">
               <div className="w-12 h-1.5 bg-gray-300 rounded-full"></div>
             </div>
 
             {/* Selected Company Info */}
-            <div className="px-4 py-2.5 border-b border-gray-200 bg-gray-50">
+            <div className="px-4 py-2.5 md:px-6 md:py-4 border-b border-gray-200 bg-gray-50">
               <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">Service for:</p>
               <p className="text-sm font-bold text-gray-900 mt-0.5">{selectedCompany.name}{selectedCompany.branch_name ? ` · ${selectedCompany.branch_name}` : ''}</p>
               <CompanySalespersonField company={selectedCompany} staff={activeSalespeople} compact />

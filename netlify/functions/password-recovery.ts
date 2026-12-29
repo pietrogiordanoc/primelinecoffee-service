@@ -4,7 +4,7 @@ import {isIP} from 'node:net';
 import {createClient} from '@supabase/supabase-js';
 import {Resend} from 'resend';
 import WebSocket from 'ws';
-import {RECOVERY_ORIGIN,REQUEST_MESSAGE,RESET_ERROR,normalizeEmail,validEmail,validPassword,recoveryHash,recoveryEmail,recoveryLink,requestPasswordRecovery,finishPasswordRecovery,LOGIN_REQUEST_MESSAGE,LOGIN_ERROR,loginCodeEmail,validCode,requestEmailLogin,verifyEmailLogin,type RecoveryDeps,type LoginDeps} from './_shared/password-recovery';
+import {RECOVERY_ORIGIN,REQUEST_MESSAGE,RESET_ERROR,normalizeEmail,validEmail,validPassword,recoveryHash,recoveryEmail,recoveryLink,requestPasswordRecovery,finishPasswordRecovery,LOGIN_REQUEST_MESSAGE,LOGIN_REQUEST_ERROR,LOGIN_ERROR,loginCodeEmail,validCode,requestEmailLogin,verifyEmailLogin,type RecoveryDeps,type LoginDeps} from './_shared/password-recovery';
 const headers={'Content-Type':'application/json','Cache-Control':'no-store','Referrer-Policy':'no-referrer'};
 const response=(statusCode:number,body:Record<string,unknown>)=>({statusCode,headers,body:JSON.stringify(body)});
 const allowedOrigins=new Set([RECOVERY_ORIGIN,'https://primelinecoffee-service.netlify.app']);
@@ -21,6 +21,7 @@ export const handler:Handler=async event=>{
  const action=input.action as AuthAction;
  const trace=(stage:AuthStage,error?:unknown)=>logAuthStage(action,stage,error);
  const start=Date.now();
+ let loginRequestAccepted=false;
  // Netlify supplies this connection IP. Never trust arbitrary forwarded addresses; missing IP shares a conservative bucket.
  const rawIp=event.headers['x-nf-client-connection-ip'] || '';
  const ip=isIP(rawIp)?rawIp:'unknown';
@@ -119,7 +120,11 @@ export const handler:Handler=async event=>{
    denySession:async()=>{await recovery.auth.signOut({scope:'local'});},
   };
   if(input.action==='request')trace(await requestPasswordRecovery(deps,input.email,ip));
-  else if(input.action==='login_request')trace(await requestEmailLogin(loginDeps,input.email,ip));
+  else if(input.action==='login_request'){
+   const outcome=await requestEmailLogin(loginDeps,input.email,ip);
+   trace(outcome);
+   loginRequestAccepted=outcome==='resend_accepted';
+  }
   else if(input.action==='login_verify'){
    const session=await verifyEmailLogin(loginDeps,input.email,input.code,ip);
    trace(session?'login_verified':'login_denied');
@@ -139,5 +144,10 @@ export const handler:Handler=async event=>{
  }
  // Equalize normal request responses across unknown/inactive/active addresses and rate limits.
  await pause(Math.max(0,1800+Math.floor(Math.random()*300)-(Date.now()-start)));
- return response(200,{message:input.action==='login_request'?LOGIN_REQUEST_MESSAGE:REQUEST_MESSAGE});
+ // The login screen advances only after actual mail acceptance. Every failed
+ // request shares the same status, body and timing floor; no account details.
+ if(input.action==='login_request')return loginRequestAccepted
+  ? response(200,{success:true,message:LOGIN_REQUEST_MESSAGE})
+  : response(400,{error:LOGIN_REQUEST_ERROR});
+ return response(200,{message:REQUEST_MESSAGE});
 };

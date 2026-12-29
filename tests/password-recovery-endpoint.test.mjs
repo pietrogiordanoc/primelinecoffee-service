@@ -52,13 +52,16 @@ test('production endpoint returns identical request response, sends only verifie
   valid=false;const d=await handler(event({action:'reset',token,password:'synthetic password 123'}));assert.equal(d.statusCode,400);assert.ok(!d.body.includes('DETAIL'));
   valid=true;
   const loginRequest=await handler(event({action:'login_request',email,recipient:'attacker@example.invalid'}));
-  assert.equal(loginRequest.statusCode,200);assert.equal(messages.length,2);assert.deepEqual(messages[1].to,[email]);assert.ok(messages[1].html.includes('123456'));assert.ok(!messages[1].html.includes(token));
+  assert.equal(loginRequest.statusCode,200);assert.equal(JSON.parse(loginRequest.body).success,true);assert.equal(messages.length,2);assert.deepEqual(messages[1].to,[email]);assert.ok(messages[1].html.includes('123456'));assert.ok(!messages[1].html.includes(token));
   const unknown=await handler(event({action:'login_verify',email,code:'999999'}));assert.equal(unknown.statusCode,400);
   const login=await handler(event({action:'login_verify',email,code:'123456'}));assert.equal(login.statusCode,200);
   assert.deepEqual(JSON.parse(login.body),{success:true,accountId:id,access_token:'DO-NOT-EXPOSE',refresh_token:'DO-NOT-EXPOSE'});
   assert.ok(calls.some(x=>x[0]==='verify'&&x[1].type==='email'&&x[1].token==='123456'));
   const replay=await handler(event({action:'login_verify',email,code:'123456'}));assert.equal(replay.statusCode,400);
-  eligible=false;const noLogin=await handler(event({action:'login_request',email}));assert.deepEqual(loginRequest,noLogin);assert.equal(messages.length,2);
+  eligible=false;const noLogin=await handler(event({action:'login_request',email}));assert.equal(noLogin.statusCode,400);
+  assert.deepEqual(JSON.parse(noLogin.body),{error:'Unable to send a sign-in code. Check your email address and try again later.'});
+  const invalid=await handler(event({action:'login_request',email:'invalid-address'}));assert.deepEqual(noLogin,invalid);
+  assert.equal(messages.length,2);
  }finally{
   delete globalThis.__passwordRecoveryTest;
   for(const key of ['VITE_SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','VITE_SUPABASE_ANON_KEY','RESEND_API_KEY']){if(original[key]===undefined)delete process.env[key];else process.env[key]=original[key];}

@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { loginSchema, type LoginInput } from '@/utils/validationSchemas';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
 import {markEmailCodeSession,clearEmailCodeSession} from '@/utils/emailCodeSession';
+import {acceptedEmailCodeRequest,EMAIL_CODE_REQUEST_ERROR,returnToEmailStep} from '@/utils/emailCodeRequest';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -80,10 +81,19 @@ export default function Login() {
     setCodeLoading(true);setCodeError('');setCode('');
     try{
       const response=await fetch('/.netlify/functions/password-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_request',email:codeEmail.trim()})});
-      if(!response.ok)throw new Error('Unable to request a code.');
+      const result=await response.json();
+      if(!acceptedEmailCodeRequest(response.ok,result))throw new Error(EMAIL_CODE_REQUEST_ERROR);
       setCodeRequested(true);
-    }catch{setCodeError('Unable to request a code right now. Please try again.');}
+    }catch{setCodeError(EMAIL_CODE_REQUEST_ERROR);}
     finally{setCodeLoading(false);}
+  }
+  function backToEmail(){
+    if(codeLoading)return;
+    const step=returnToEmailStep(codeEmail);
+    setCodeEmail(step.email);
+    setCodeRequested(step.codeRequested);
+    setCode(step.code);
+    setCodeError(step.error);
   }
   async function verifyCode(event:React.FormEvent){
     event.preventDefault();if(codeLoading||!/^\d{6}$/.test(code))return;
@@ -146,9 +156,12 @@ export default function Login() {
           </div>
 
           {mode==='code'? <form onSubmit={codeRequested?verifyCode:requestCode} className="space-y-5">
+            {codeRequested&&<button type="button" disabled={codeLoading} onClick={backToEmail} className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-primary-700 border border-gray-200 rounded-lg px-3 py-2 disabled:opacity-50">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true"/> Back
+            </button>}
             <div className="text-center">
               <h2 className="text-lg font-semibold text-gray-900">{codeRequested?'Enter your sign-in code':'Sign in with email'}</h2>
-              <p className="mt-2 text-sm text-gray-600">{codeRequested?'If an active account matches your email, a 6-digit code has been sent. Check your inbox and spam folder.':'No password to remember. Receive a secure code by email and stay signed in for up to 24 hours.'}</p>
+              <p className="mt-2 text-sm text-gray-600">{codeRequested?'A 6-digit code was sent to your email. Check your inbox and spam folder.':'No password to remember. Receive a secure code by email and stay signed in for up to 24 hours.'}</p>
             </div>
             {codeError&&<div role="alert" className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{codeError}</div>}
             {codeRequested?<>
@@ -157,13 +170,10 @@ export default function Login() {
                 <input id="login-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))} className="mt-2 w-full px-4 py-3 text-center tracking-[0.5em] text-2xl font-semibold border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="000000" />
               </label>
               <button type="submit" disabled={codeLoading||code.length!==6} className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition disabled:opacity-50">{codeLoading?'Please wait…':'Sign In'}</button>
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <button type="button" disabled={codeLoading} onClick={()=>void requestCode()} className="text-primary-700 hover:underline font-medium disabled:opacity-50">Send a new code</button>
-                <button type="button" disabled={codeLoading} onClick={()=>{setCodeRequested(false);setCode('');setCodeError('');}} className="text-gray-600 hover:underline">Change email</button>
-              </div>
+              <button type="button" disabled={codeLoading} onClick={()=>void requestCode()} className="w-full text-primary-700 hover:underline font-medium text-sm disabled:opacity-50">Send a new code</button>
             </>:<>
               <label htmlFor="code-email" className="block text-sm font-medium text-gray-700">Staff email
-                <input id="code-email" type="email" autoComplete="email" required maxLength={254} value={codeEmail} onChange={event=>setCodeEmail(event.target.value)} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="user@example.com" />
+                <input id="code-email" type="email" autoComplete="email" required maxLength={254} value={codeEmail} onChange={event=>{setCodeEmail(event.target.value);setCodeError('');}} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="user@example.com" />
               </label>
               <button type="submit" disabled={codeLoading} className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition disabled:opacity-50">{codeLoading?'Sending…':'Send Sign-in Code'}</button>
             </>}
