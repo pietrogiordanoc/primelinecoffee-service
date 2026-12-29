@@ -180,13 +180,15 @@ export default function CompaniesPage() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Companies</h1>
-        <div className="flex flex-wrap gap-2"><AuditHistoryButton kind="company" /><Button size="sm" variant="secondary" onClick={()=>setImportOpen(true)}>Import / Review</Button></div>
-        <Button onClick={() => setIsModalOpen(true)} size="sm" className="w-full sm:w-auto">
-          <Plus className="w-4 h-4 mr-1" />
-          Add
-        </Button>
+        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2">
+          <AuditHistoryButton kind="company" />
+          <Button size="sm" variant="secondary" onClick={()=>setImportOpen(true)}>Import / Review</Button>
+          <Button onClick={() => setIsModalOpen(true)} size="sm">
+            <Plus className="w-4 h-4 mr-1" /> Add
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +465,7 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
         isOpen={isOpen}
         onClose={onClose}
         title={company ? 'Edit Company' : 'Add Company'}
-        size="lg"
+        size="wide"
       >
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-4">
           {error && (
@@ -472,8 +474,11 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
+            <section className="min-w-0 space-y-3" aria-label="Company and salesperson">
+              <h3 className="text-sm font-semibold text-gray-800 border-b border-gray-200 pb-2">Company &amp; Salesperson</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3">
+            <div className="sm:col-span-2">
               <Input
                 {...register('name')}
                 label="Company Name"
@@ -482,7 +487,7 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2">
               <Input
                 {...register('branch_name')}
                 label="Branch / Location Name"
@@ -493,8 +498,8 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
             </div>
 
             <Input {...register('external_ship_to')} label="Ship To Number"/>
-            <Input {...register('source_salesperson')} label="Salesperson (imported)" helperText="Original salesperson text; independent of a staff link."/>
-            <label className="md:col-span-2 text-sm font-medium text-gray-700">
+            <Input {...register('source_salesperson')} label="Salesperson (imported)" helperText="Original imported name."/>
+            <label className="sm:col-span-2 text-sm font-medium text-gray-700">
               Linked sales representative
               {salesLinkReady ? <select aria-label="Linked sales representative" value={selectedSalesRep} onChange={e=>setSelectedSalesRep(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal">
@@ -502,20 +507,24 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
                 {selectedSalesRep&&!salesReps.some(rep=>rep.id===selectedSalesRep)&&<option value={selectedSalesRep} disabled>Current staff link (unavailable)</option>}
                 {salesReps.filter(rep=>rep.is_active||rep.id===selectedSalesRep).map(rep=><option key={rep.id} value={rep.id} disabled={!rep.is_active}>{rep.full_name}{rep.email?` · ${rep.email}`:''}{!rep.is_active?' (inactive)':''}</option>)}
               </select> : <span className="mt-1 block text-xs font-normal text-gray-500">Staff linkage is not available yet. Imported salesperson remains searchable.</span>}
-              {salesLinkReady&&<span className="mt-1 block text-xs font-normal text-gray-500">Select the confirmed staff member. No automatic matching or changes to prior reports.</span>}
+              {salesLinkReady&&<span className="mt-1 block text-xs font-normal text-gray-500">Select the confirmed staff member. Prior reports are unchanged.</span>}
             </label>
-            {salesLinkReady&&exactRep&&!selectedSalesRep&&<div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-50 px-3 py-2 text-xs">
+            {salesLinkReady&&exactRep&&!selectedSalesRep&&<div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-50 px-3 py-2 text-xs">
               <span>Exact staff name: <strong>{exactRep.full_name}</strong>{exactRep.email?` · ${exactRep.email}`:''}</span>
               <Button type="button" size="sm" variant="secondary" onClick={()=>setSelectedSalesRep(exactRep.id)}>Select match</Button>
             </div>}
-            {salesLinkReady&&<div className="md:col-span-2"><Input label="Staff email" value={selectedRep?.email||''} readOnly placeholder="No linked staff email" helperText="Read-only email from Staff; never inferred from the imported name."/></div>}
+            {salesLinkReady&&<div className="sm:col-span-2"><Input label="Staff email" value={selectedRep?.email||''} readOnly placeholder="No linked staff email" helperText="Read-only email from linked staff."/></div>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...register('is_active')}/> Active company</label>
-            <div />
-            <Input
+              </div>
+            </section>
+            <section className="min-w-0 space-y-3" aria-label="Location and contact">
+              <h3 className="text-sm font-semibold text-gray-800 border-b border-gray-200 pb-2">Location &amp; Contact</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-3">
+            <div className="sm:col-span-2"><Input
               {...register('address')}
               label="Address"
               error={errors.address?.message}
-            />
+            /></div>
 
             <Input
               {...register('city')}
@@ -554,13 +563,16 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
               error={errors.contact_phone?.message}
             />
 
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2">
               <Textarea
                 {...register('notes')}
                 label="Notes"
+                rows={3}
                 error={errors.notes?.message}
               />
             </div>
+              </div>
+            </section>
           </div>
 
           {company && isOpen && <RecordAuditHistory kind="company" entityId={company.id} compact />}
