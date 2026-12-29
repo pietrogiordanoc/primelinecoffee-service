@@ -820,14 +820,14 @@ export default function FillReportCF105() {
 
         <div className="bg-white border border-gray-200 rounded-lg p-3 md:p-4">
           <SignaturePad
-            label="Customer Signature"
+            label="Customer Signature (optional)"
             value={customerSignature}
             onChange={setCustomerSignature}
           />
           
           <div className="mt-3">
             <Input
-              label="Print Name"
+              label="Print Name (optional)"
               value={customerPrintName}
               onChange={(e) => setCustomerPrintName(e.target.value)}
               placeholder="Print customer name"
@@ -835,7 +835,7 @@ export default function FillReportCF105() {
           </div>
           
           <p className="text-xs text-gray-500 mt-2">
-            Customer acknowledges services performed
+            If signed, the customer acknowledges the services performed.
           </p>
         </div>
 

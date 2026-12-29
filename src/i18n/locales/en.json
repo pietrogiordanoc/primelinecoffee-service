@@ -79,7 +79,7 @@
     "videosHelp": "Record videos to show the work you did (optional).",
     "additionalNotes": "Additional Notes",
     "customerSignature": "Customer Signature",
-    "signatureRequired": "Customer signature is required to submit",
+    "signatureRequired": "Customer signature is optional",
     "signatureHelp": "Ask the customer to sign here with their finger.",
     "customerPrintName": "Customer Print Name",
     "clearSignature": "Clear",

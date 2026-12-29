@@ -8,7 +8,7 @@ test('draft signature roundtrip works without Storage; old fallback and explicit
  const stored=await persistReportSignature(image,true,upload);
  assert.equal(stored,image); assert.equal(restoreReportSignature(stored,image),image);
  assert.equal(restoreReportSignature(null,image),image); assert.equal(restoreReportSignature(url,null),url);
- assert.equal(await persistReportSignature('',true,upload),null); assert.equal(restoreReportSignature(null,null),'');
+ assert.equal(await persistReportSignature('',true,upload),null); assert.equal(await persistReportSignature('',false,upload),null); assert.equal(restoreReportSignature(null,null),'');
  assert.equal(calls,0);
 });
 test('final report uploads a new signature, preserves a prior URL, and never drops a failed upload',async()=>{
