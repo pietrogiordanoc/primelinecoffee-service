@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import CompanyImportModal from '@/components/ui/CompanyImportModal';
 import AdminCompanyCard from '@/components/ui/AdminCompanyCard';
 import AdminCompanyDialog from '@/components/ui/AdminCompanyDialog';
@@ -190,7 +191,7 @@ export default function CompaniesPage() {
       {/* One compact desktop toolbar; wrap only when the actual viewport is too narrow. */}
       <div className="flex flex-wrap items-center gap-2 xl:gap-2.5" aria-label="Company directory toolbar">
         <div className="flex items-center shrink-0 gap-3 pr-1" aria-label="Full directory metrics">
-          <h1 className="text-sm font-semibold text-gray-700 leading-none">Companies <span className="text-xl tabular-nums text-gray-900 ml-0.5">{mainCompanyCount.toLocaleString('en-US')}</span></h1>
+          <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-sm font-semibold text-gray-700 leading-none">Companies <span className="text-xl tabular-nums text-gray-900 ml-0.5">{mainCompanyCount.toLocaleString('en-US')}</span></h1><PlatformHelpButton/></div>
           <div className="text-xs text-gray-600 border-l border-gray-200 pl-3 leading-none whitespace-nowrap">Branches <span className="text-xl font-semibold tabular-nums text-gray-900 ml-0.5">{branchCount.toLocaleString('en-US')}</span></div>
         </div>
         <div className="relative flex-1 min-w-[155px] max-w-[340px]">

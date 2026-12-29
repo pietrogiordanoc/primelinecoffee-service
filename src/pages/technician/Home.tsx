@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import CompanyServiceHistory from '@/components/ui/CompanyServiceHistory';
 import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
 import ServiceFormChoices from '@/components/ui/ServiceFormChoices';
@@ -259,7 +260,7 @@ export default function TechnicianHome() {
         {/* Select Company */}
         <div className="mt-1">
         <div className="flex items-center justify-between mb-1.5">
-          <h2 className="text-xs font-bold text-gray-700 uppercase tracking-wide">Companies</h2>
+          <div className="flex items-center gap-1.5"><h2 className="text-xs font-bold text-gray-700 uppercase tracking-wide">Companies</h2><PlatformHelpButton/></div>
           <Button
             onClick={() => setIsAddCompanyModalOpen(true)}
             variant="secondary"

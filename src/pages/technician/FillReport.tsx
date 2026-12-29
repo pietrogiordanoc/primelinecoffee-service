@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
 import type { ActiveSalespersonName, CompanySalesInfo } from '@/utils/companySalesFilter';
 import { restoreEquipmentAttachments, restoreAttachment, restoreQuality, mediaPayload, ensureUploadsComplete, makeReportSaveRequest, type DraftSnapshot, type PendingReportSave } from '@/utils/reportDraft';
@@ -841,7 +842,7 @@ export default function FillReport() {
       )}
 
       <div className="mb-3">
-        <h1 className="text-base md:text-lg font-bold text-gray-900">{form.name}</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-base md:text-lg font-bold text-gray-900">{form.name}</h1><PlatformHelpButton/></div>
         {form.description && (
           <p className="text-gray-600 text-xs md:text-sm mt-0.5">{form.description}</p>
         )}

@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { HardDrive, TrendingUp, Users, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -180,7 +181,7 @@ export default function StorageDashboard() {
   return (
     <div className="space-y-4 md:space-y-6">
       <div>
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900">Storage Dashboard</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-xl md:text-2xl font-bold text-gray-900">Storage Dashboard</h1><PlatformHelpButton/></div>
         <p className="text-sm md:text-base text-gray-600 mt-1">Track report-linked media, including attachments in Trash. Unlinked backup objects are not included.</p>
       </div>
 

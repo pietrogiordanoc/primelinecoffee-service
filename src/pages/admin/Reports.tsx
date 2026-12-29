@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { manualParts } from '@/utils/partsCatalog';
 import { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
 import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
@@ -373,7 +374,7 @@ export default function ReportsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-gray-900">Service Reports</h1>
+          <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-xl md:text-2xl font-bold text-gray-900">Service Reports</h1><PlatformHelpButton/></div>
           <AuditHistoryButton kind="report" />
           <p className="text-sm md:text-base text-gray-600 mt-1">Review and manage technical reports</p>
         </div>

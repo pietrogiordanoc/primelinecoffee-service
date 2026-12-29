@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -113,8 +114,10 @@ export default function Staff() {
       {/* Search Bar & Sort - FIXED below header */}
       <div className="fixed top-[52px] left-0 right-0 z-20 bg-white border-b border-gray-200 shadow-sm px-3 py-2.5">
         <div className="max-w-full md:max-w-[80%] md:mx-auto space-y-2">
+          <div className="flex items-center gap-2">
+           <div className="flex items-center gap-1 shrink-0"><h1 className="text-sm font-bold text-gray-900">Staff</h1><PlatformHelpButton/></div>
           {/* Search Input */}
-          <div className="relative">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
@@ -125,6 +128,7 @@ export default function Staff() {
             />
           </div>
 
+          </div>
           {/* Sort Controls & Count */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">

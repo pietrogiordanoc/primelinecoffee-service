@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useRef, useState } from 'react';
 import { Search, Plus, Upload, Pencil, EyeOff, Eye, Package, Copy, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -146,7 +147,7 @@ export default function PartsCatalogPage() {
   );
   return <div className="space-y-4">
     <div className="flex items-start justify-between flex-wrap gap-3">
-      <div><h1 className="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2"><Package className="text-primary-600" size={24}/> Parts Catalog</h1>
+      <div><div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2">Parts Catalog</h1><PlatformHelpButton/></div>
       <p className="text-sm text-gray-500 mt-1">Maintain the parts technicians can choose in CF103 reports. This catalog does not track stock.</p></div>
       <div className="flex gap-2">
         <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={event => void readImport(event.target.files?.[0])}/>

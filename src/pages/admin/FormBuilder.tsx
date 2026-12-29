@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useFormStore } from '@/stores/formStore';
@@ -88,7 +89,7 @@ export default function FormBuilderPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Form Builder</h1>
+          <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-2xl font-bold text-gray-900">Form Builder</h1><PlatformHelpButton/></div>
           <p className="text-gray-600 mt-1">Create and manage dynamic forms</p>
         </div>
         <Button onClick={() => setIsModalOpen(true)}>

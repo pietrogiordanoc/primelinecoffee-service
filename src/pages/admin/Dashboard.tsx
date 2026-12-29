@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -184,7 +185,7 @@ export default function Dashboard() {
     <div className="space-y-3 md:space-y-4">
       {/* Header */}
       <div>
-        <h1 className="text-lg md:text-xl font-bold text-gray-900">Dashboard</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-lg md:text-xl font-bold text-gray-900">Dashboard</h1><PlatformHelpButton/></div>
         <p className="text-xs md:text-sm text-gray-600">System activity summary</p>
       </div>
 

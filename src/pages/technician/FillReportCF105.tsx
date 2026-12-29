@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import {CF105_EXTRA_SECTIONS,emptyCF105ExtraEquipment,restoreCF105ExtraEquipment,serializeCF105ExtraEquipment,cf105GrinderApplicable,type CF105ExtraEquipment} from '@/utils/cf105Quality';
 import CompanySalespersonField from '@/components/ui/CompanySalespersonField';
 import type { ActiveSalespersonName, CompanySalesInfo } from '@/utils/companySalesFilter';
@@ -601,7 +602,7 @@ export default function FillReportCF105() {
       )}
 
       <div className="mb-3">
-        <h1 className="text-base md:text-lg font-bold text-gray-900">{form.name}</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-base md:text-lg font-bold text-gray-900">{form.name}</h1><PlatformHelpButton/></div>
         {form.description && <p className="text-gray-600 text-xs md:text-sm mt-0.5">{form.description}</p>}
       </div>
 

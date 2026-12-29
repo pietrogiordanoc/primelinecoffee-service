@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -100,9 +101,9 @@ export default function TechnicianViewPage() {
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-2xl font-bold text-gray-900">
           Hi, {userProfile?.full_name?.split(' ')[0] || 'Admin'}! Select company
-        </h1>
+        </h1><PlatformHelpButton/></div>
         <p className="text-gray-600 mt-1">
           Choose a company to create a service report
         </p>

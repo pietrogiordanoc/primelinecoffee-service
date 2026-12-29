@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { useSettingsStore } from '@/stores/settingsStore';
 import Card from '@/components/ui/Card';
@@ -266,7 +267,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">System Settings</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-2xl font-bold text-gray-900">System Settings</h1><PlatformHelpButton/></div>
         <p className="text-gray-600 mt-1">Manage global application settings</p>
       </div>
 

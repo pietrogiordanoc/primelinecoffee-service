@@ -5,7 +5,6 @@ import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { useTranslation } from 'react-i18next';
 import SystemFooter from '@/components/ui/SystemFooter';
-import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 
 export default function TechnicianLayout() {
@@ -87,7 +86,6 @@ export default function TechnicianLayout() {
                 }
               </p>
             </div>
-            <PlatformHelpButton/>
           </div>
         </div>
       </header>

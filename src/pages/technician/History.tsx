@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -260,7 +261,7 @@ export default function ReportHistory() {
       <div className="fixed top-[52px] left-0 right-0 z-20 bg-white border-b border-gray-200 shadow-sm px-3 py-2">
         <div className="max-w-full md:max-w-[80%] md:mx-auto space-y-1.5">
           <div className="flex items-center justify-between mb-1">
-            <h1 className="text-sm font-bold text-gray-900">{t('history.title')}</h1>
+            <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-sm font-bold text-gray-900">{t('history.title')}</h1><PlatformHelpButton/></div>
           </div>
           {/* Search Input */}
           <div className="relative">

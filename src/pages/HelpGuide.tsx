@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { Search, Plus, Pencil, Eye, EyeOff, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -71,7 +72,7 @@ export default function HelpGuide({manage=false}:{manage?:boolean}) {
 
   return <section className="space-y-4">
     <div className="flex items-start justify-between gap-3">
-      <div><h1 className="flex items-center gap-2 text-xl font-semibold text-gray-900"><TechnicianGuideIcon className="w-6 h-6 text-primary-600" /> Technician Guide</h1>
+      <div><div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="flex items-center gap-2 text-xl font-semibold text-gray-900">Technician Guide</h1><PlatformHelpButton/></div>
       <p className="text-sm text-gray-600 mt-1">Coffee equipment, service procedures and practical reference maintained by operations staff.</p></div>
       {admin&&<Button onClick={()=>openEditor()}><Plus className="w-4 h-4 mr-1"/> Add article</Button>}
     </div>

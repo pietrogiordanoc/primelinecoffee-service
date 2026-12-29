@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import CF105QualitySummary from '@/components/ui/CF105QualitySummary';
 import {isCF105Report} from '@/utils/cf105Quality';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -510,7 +511,7 @@ export default function ViewReport() {
         
         {/* Segunda fila: Title compacto - TODO en una línea en mobile */}
         <div className="flex items-center gap-2 flex-wrap">
-          <h1 className="text-base md:text-xl font-bold text-gray-900">Report Details</h1>
+          <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-base md:text-xl font-bold text-gray-900">Report Details</h1><PlatformHelpButton/></div>
           <span className="text-gray-400">·</span>
           <span className="text-sm md:text-base font-semibold text-primary-600">{report.report_code || 'N/A'}</span>
           <span className="text-gray-400 hidden sm:inline">·</span>

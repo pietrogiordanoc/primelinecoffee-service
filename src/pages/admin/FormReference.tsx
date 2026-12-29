@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { FileText, CheckCircle2 } from 'lucide-react';
 import Card from '@/components/ui/Card';
 
@@ -49,7 +50,7 @@ export default function FormReference() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Form Reference</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-2xl font-bold text-gray-900">Form Reference</h1><PlatformHelpButton/></div>
         <p className="text-gray-600 mt-1">
           View available forms and their fields (read-only reference)
         </p>

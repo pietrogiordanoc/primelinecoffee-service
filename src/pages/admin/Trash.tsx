@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -271,10 +272,9 @@ export default function TrashPage() {
       {/* Header & Pagination */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <Trash2 className="w-5 h-5" />
+          <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2">
             Trash
-          </h1>
+          </h1><PlatformHelpButton/></div>
           <p className="mt-0.5 text-xs text-gray-500">
             Auto-deleted after 30 days
           </p>

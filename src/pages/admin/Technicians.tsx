@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import {isCorporateStaffEmail,isExternalStaffEmail,normalizedStaffEmail} from '@/utils/staffEmailPermission';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState } from 'react';
@@ -346,7 +347,7 @@ export default function TechniciansPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-        <h1 className="text-xl md:text-2xl font-bold text-gray-900">Coffee Staff</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-xl md:text-2xl font-bold text-gray-900">Coffee Staff</h1><PlatformHelpButton/></div>
         <Button onClick={() => setIsModalOpen(true)} size="sm" className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1" />
           Add

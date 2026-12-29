@@ -23,7 +23,6 @@ import { cn } from '@/utils/helpers';
 import { supabase } from '@/lib/supabase';
 import { normalizeMenuOrder, moveMenuItem } from '@/utils/adminMenuOrder';
 import SystemFooter from '@/components/ui/SystemFooter';
-import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 
 const defaultNavigation = [
@@ -293,7 +292,6 @@ export default function AdminLayout() {
                 Prime Line Coffee Service
               </h1>
             </div>
-            <PlatformHelpButton/>
           </div>
         </header>
 

@@ -1,3 +1,4 @@
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -152,7 +153,7 @@ export default function AmendReport() {
     <div className="max-w-2xl mx-auto pb-6">
       {/* Header */}
       <div className="mb-4">
-        <h1 className="text-xl font-bold text-gray-900">Amend Report</h1>
+        <div className="inline-flex items-center gap-1.5 min-w-0"><h1 className="text-xl font-bold text-gray-900">Amend Report</h1><PlatformHelpButton/></div>
         <p className="text-sm text-gray-600 mt-1">
           Create an amendment to modify or void this service report
         </p>
