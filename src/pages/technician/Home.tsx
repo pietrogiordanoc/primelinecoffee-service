@@ -7,7 +7,9 @@ import type { ActiveSalespersonName } from '@/utils/companySalesFilter';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { companyAuthHeaders } from '@/utils/companyAuth';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { collectCompanyDirectory, DIRECTORY_FIELDS, groupCompanyDirectory, type DirectoryCompany } from '@/utils/companyDirectory';
+import { companyMobileDetails } from '@/utils/mobileListContext';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
@@ -30,9 +32,15 @@ export default function TechnicianHome() {
   const { userProfile } = useAuthStore();
   const { alert } = useConfirm();
   const [forms, setForms] = useState<DynamicForm[]>([]);
-  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companies, setCompanies] = useState<DirectoryCompany[]>([]);
+  const [directoryError, setDirectoryError] = useState(false);
+  const [formsLoading, setFormsLoading] = useState(true);
+  const [formsError, setFormsError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [visits, setVisits] = useState<Record<string,{status:'loading'|'ready'|'error'; date?:string|null}>>({});
+  const visitRequests = useRef(new Map<string,AbortController>());
   const [loading, setLoading] = useState(true);
-  const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
+  const [selectedCompany, setSelectedCompany] = useState<DirectoryCompany | null>(null);
   const [activeSalespeople, setActiveSalespeople] = useState<ActiveSalespersonName[]>([]);
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -63,8 +71,80 @@ export default function TechnicianHome() {
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [userProfile]);
+    const controller = new AbortController();
+    setLoading(true); setDirectoryError(false);
+    setFormsLoading(true); setFormsError(false);
+    setCompanies([]); setForms([]);
+    if (!userProfile?.id) { setLoading(false); setFormsLoading(false); return; }
+
+    // Directory and form catalog load independently. A slow forms request
+    // cannot block the list, and a failed directory is not "no companies".
+    void (async () => {
+      try {
+        const directory = await collectCompanyDirectory(async (afterId, limit, count) => {
+          let request = supabase.from('companies')
+            .select(DIRECTORY_FIELDS, count ? { count:'exact' } : undefined)
+            .eq('is_active', true).order('id').range(0,limit-1);
+          if(afterId) request=request.gt('id',afterId);
+          const {data,error,count:total}=await request.abortSignal(controller.signal);
+          if(error) throw error;
+          return {rows:data||[],count:total};
+        });
+        if(!controller.signal.aborted) setCompanies(directory);
+      } catch {
+        if(!controller.signal.aborted) setDirectoryError(true);
+      } finally {
+        if(!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    void (async () => {
+      try {
+        const {data,error}=await supabase.from('dynamic_forms')
+          .select('id,name,category,is_active').eq('is_active',true).order('name')
+          .abortSignal(controller.signal);
+        if(error) throw error;
+        if(!controller.signal.aborted) setForms(data as DynamicForm[] || []);
+      } catch {
+        if(!controller.signal.aborted) setFormsError(true);
+      } finally {
+        if(!controller.signal.aborted) setFormsLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [userProfile?.id,revision]);
+
+  useEffect(() => {
+    setVisits({});
+    setSelectedCompany(null); setExpandedCompany(null); setIsServiceTypeModalOpen(false);
+    const requests=visitRequests.current;
+    return () => {
+      for(const controller of requests.values()) controller.abort();
+      requests.clear();
+    };
+  },[userProfile?.id]);
+
+  // A visit is fetched only for a company the user opens, and cached for this
+  // signed-in session. No per-company requests during initial directory load.
+  const openedCompanyId = isServiceTypeModalOpen ? selectedCompany?.id : expandedCompany;
+  useEffect(() => {
+    if(!openedCompanyId || !userProfile?.id || visits[openedCompanyId] || visitRequests.current.has(openedCompanyId)) return;
+    const id=openedCompanyId;
+    const controller=new AbortController();
+    visitRequests.current.set(id,controller);
+    setVisits(previous=>({...previous,[id]:{status:'loading'}}));
+    void (async()=>{
+      try {
+        const {data,error}=await supabase.from('service_reports').select('created_at')
+          .eq('company_id',id).order('created_at',{ascending:false}).limit(1).abortSignal(controller.signal).maybeSingle();
+        if(error) throw error;
+        if(!controller.signal.aborted) setVisits(previous=>({...previous,[id]:{status:'ready',date:data?.created_at||null}}));
+      } catch {
+        if(!controller.signal.aborted) setVisits(previous=>({...previous,[id]:{status:'error'}}));
+      } finally {
+        if(visitRequests.current.get(id)===controller)visitRequests.current.delete(id);
+      }
+    })();
+  },[openedCompanyId,userProfile?.id,visits]);
 
   // One read-only names request (not a query for every company). RLS already
   // permits technicians to see active sales representatives. Imported names
@@ -85,60 +165,6 @@ export default function TechnicianHome() {
     return () => { cancelled = true; };
   }, [userProfile?.id]);
 
-  async function loadData() {
-    try {
-      setLoading(true);
-
-      if (!userProfile?.id) {
-        setLoading(false);
-        return;
-      }
-
-      // Load ALL active companies (available to all technicians)
-      const { data: companiesData } = await supabase
-        .from('companies')
-        .select('*')
-        .eq('is_active', true)
-        .order('name');
-
-      // Get last visit dates for each company
-      if (companiesData) {
-        const companiesWithVisits = await Promise.all(
-          companiesData.map(async (company) => {
-            const { data: lastReport } = await supabase
-              .from('service_reports')
-              .select('created_at')
-              .eq('company_id', company.id)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .single();
-
-            return {
-              ...company,
-              last_visit: lastReport?.created_at || null,
-            };
-          })
-        );
-        setCompanies(companiesWithVisits as any);
-      } else {
-        setCompanies([]);
-      }
-
-      // Load active forms
-      const { data: formsData } = await supabase
-        .from('dynamic_forms')
-        .select('*')
-        .eq('is_active', true)
-        .order('name');
-
-      setForms(formsData || []);
-    } catch (error) {
-      console.error('Error loading data:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function handleStartReport(formId: string) {
     if (!selectedCompany) {
       alert('Please select a company first.', 'Attention');
@@ -147,28 +173,9 @@ export default function TechnicianHome() {
     navigate(`report/${formId}?company=${selectedCompany.id}`);
   }
 
-  // Filter and sort companies
-  const filteredCompanies = companies
-    .filter(company =>
-      company.name.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-    .sort((a, b) => {
-      const aParent = a.parent_company_id ? companies.find(company => company.id === a.parent_company_id) : a;
-      const bParent = b.parent_company_id ? companies.find(company => company.id === b.parent_company_id) : b;
-      const direction = sortOrder === 'asc' ? 1 : -1;
-      const parentResult = (aParent?.name || a.name).localeCompare(bParent?.name || b.name) * direction;
-      if (parentResult !== 0) return parentResult;
-      if (a.parent_company_id && !b.parent_company_id) return 1;
-      if (!a.parent_company_id && b.parent_company_id) return -1;
-      return (a.branch_name || '').localeCompare(b.branch_name || '');
-    });
-
-  const customerGroups = filteredCompanies
-    .filter(company => !company.parent_company_id)
-    .map(parent => ({
-      parent,
-      branches: filteredCompanies.filter(company => company.parent_company_id === parent.id),
-    }));
+  // Search and group the complete compact directory, not just the visible page.
+  const customerGroups = useMemo(() => groupCompanyDirectory(companies, searchQuery, sortOrder), [companies, searchQuery, sortOrder]);
+  const filteredCount = customerGroups.reduce((count, group) => count + 1 + group.branches.length, 0);
 
   // Pagination
   const totalPages = pageCount(customerGroups.length, itemsPerPage);
@@ -187,10 +194,16 @@ export default function TechnicianHome() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <LoadingSpinner size="lg" />
+      <div className="flex items-center justify-center h-64 gap-2 text-sm text-gray-600">
+        <LoadingSpinner size="lg" /> Loading companies…
       </div>
     );
+  }
+  if (directoryError) {
+    return <Card><div role="alert" className="p-6 text-center space-y-3">
+      <p className="text-sm text-gray-700">Could not load the complete company directory. Please try again.</p>
+      <Button onClick={()=>setRevision(value=>value+1)} size="sm">Retry</Button>
+    </div></Card>;
   }
 
   return (
@@ -203,7 +216,7 @@ export default function TechnicianHome() {
             <Search className="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
             <input
               type="text"
-              placeholder="Search company..."
+              placeholder="Search company, address, city or phone…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-6 pr-2.5 py-1.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-transparent text-xs bg-white"
@@ -235,7 +248,7 @@ export default function TechnicianHome() {
               <option value={100}>100</option>
             </select>
             <span className="text-xs text-gray-500">
-              {filteredCompanies.length} total
+              {filteredCount} total
             </span>
           </div>
         </div>
@@ -256,7 +269,7 @@ export default function TechnicianHome() {
             New
           </Button>
         </div>
-        {filteredCompanies.length === 0 ? (
+        {customerGroups.length === 0 ? (
           <Card>
             <div className="p-8 text-center">
               <p className="text-sm text-gray-500 mb-3">
@@ -273,10 +286,13 @@ export default function TechnicianHome() {
         ) : (
           <>
             <div className={COMPANY_GRID_CLASS} aria-label="Companies">
-              {paginatedCustomerGroups.map(({ parent, branches }: any) => {
+              {paginatedCustomerGroups.map(({ parent, branches }) => {
               const company = parent;
               const isExpanded = expandedCompany === company.id;
               const isSelected = selectedCompany?.id === company.id;
+              const visit = visits[company.id];
+              const lastVisit = visit?.date;
+              const mobileDetails = companyMobileDetails(company);
               
               return (
                 <div
@@ -316,11 +332,11 @@ export default function TechnicianHome() {
                           <span className="text-xs font-mono font-semibold text-indigo-600">
                             {company.customer_code}
                           </span>
-                          {(company.city || company.last_visit) && (
+                          {(company.city || lastVisit) && (
                             <>
                               <span className="text-xs text-gray-300">•</span>
                               <span className="text-xs text-gray-400 truncate">
-                                {company.city || (company.last_visit && new Date(company.last_visit).toLocaleDateString('en-US', {
+                                {company.city || (lastVisit && new Date(lastVisit).toLocaleDateString('en-US', {
                                   month: 'short',
                                   day: 'numeric',
                                 }))}
@@ -331,6 +347,7 @@ export default function TechnicianHome() {
                             <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">Branch</span>
                           )}
                         </span>
+                        {mobileDetails && <span className="block md:hidden mt-1 text-[11px] leading-tight text-gray-600 break-words">{mobileDetails}</span>}
                       </span>
                     </span>
                     <ChevronRight className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" aria-hidden="true" />
@@ -390,25 +407,20 @@ export default function TechnicianHome() {
                         </div>
                       )}
                       <CompanySalespersonField company={company} staff={activeSalespeople} compact />
-                      {company.last_visit && (
-                        <div className="flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-gray-400 flex-shrink-0" />
-                          <p className="text-xs text-gray-500 leading-tight">
-                            {new Date(company.last_visit).toLocaleDateString('en-US', {
-                              dateStyle: 'long',
-                            })} at {new Date(company.last_visit).toLocaleTimeString('en-US', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </p>
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-gray-400 flex-shrink-0" />
+                        <p className="text-xs text-gray-500 leading-tight">
+                          {visit?.status === 'error' ? 'Last visit unavailable' : !visit || visit.status === 'loading' ? 'Loading last visit…' : lastVisit
+                            ? `Last visit: ${new Date(lastVisit).toLocaleDateString('en-US', {dateStyle:'long'})} at ${new Date(lastVisit).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}`
+                            : 'No recorded visits'}
+                        </p>
+                      </div>
                     </div>
                   )}
 
                   {branches.length > 0 && (
                     <div className="border-t border-emerald-100 bg-emerald-50/40 px-2 py-1.5 space-y-1">
-                      {branches.map((branch: any) => (
+                      {branches.map(branch => (
                         <button
                           key={branch.id}
                           type="button"
@@ -421,7 +433,10 @@ export default function TechnicianHome() {
                           }}
                           className={`w-full min-w-0 flex items-center justify-between gap-2 rounded px-2 py-1.5 text-left hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600 ${selectedCompany?.id===branch.id?'bg-emerald-100':''}`}
                         >
-                          <span className="text-xs text-gray-700 truncate">↳ {branch.branch_name || branch.city || 'Branch'}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-xs text-gray-700 truncate">↳ {branch.branch_name || branch.city || 'Branch'}</span>
+                            {companyMobileDetails(branch,true) && <span className="block md:hidden mt-1 text-[11px] leading-tight text-gray-600 break-words">{companyMobileDetails(branch,true)}</span>}
+                          </span>
                           <span className="flex items-center gap-1 flex-shrink-0">
                             <span className="text-[10px] font-medium text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">Branch</span>
                             <span className="text-[10px] font-mono text-emerald-700">{branch.customer_code}</span>
@@ -487,6 +502,7 @@ export default function TechnicianHome() {
               <p className="text-xs text-gray-500 uppercase tracking-wide font-medium">Service for:</p>
               <p className="text-sm font-bold text-gray-900 mt-0.5">{selectedCompany.name}{selectedCompany.branch_name ? ` · ${selectedCompany.branch_name}` : ''}</p>
               <CompanySalespersonField company={selectedCompany} staff={activeSalespeople} compact />
+              {visits[selectedCompany.id]?.status === 'ready' && visits[selectedCompany.id]?.date && <p className="text-xs text-gray-600 mt-1">Last visit: {new Date(visits[selectedCompany.id].date!).toLocaleDateString('en-US')}</p>}
               {selectedCompany.address && (
                 <div className="flex items-start gap-1 mt-1">
                   <MapPin className="w-3 h-3 text-gray-400 mt-0.5 flex-shrink-0" />
@@ -502,7 +518,12 @@ export default function TechnicianHome() {
               <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">
                 Select Service Type
               </h3>
-              {forms.length === 0 ? (
+              {formsLoading ? <p className="p-6 text-center text-sm text-gray-500">Loading service types…</p> : formsError ? (
+                <div role="alert" className="p-4 text-center text-sm text-gray-600 space-y-2">
+                  <p>Could not load service types. Please try again.</p>
+                  <Button size="sm" onClick={()=>setRevision(value=>value+1)}>Retry</Button>
+                </div>
+              ) : forms.length === 0 ? (
                 <div className="p-8 text-center text-sm text-gray-500">
                   No service types available
                 </div>
@@ -530,7 +551,7 @@ export default function TechnicianHome() {
         isOpen={isAddCompanyModalOpen}
         onClose={() => setIsAddCompanyModalOpen(false)}
         onSuccess={(newCompany) => {
-          setCompanies([...companies, newCompany]);
+          setCompanies(previous=>[...previous,newCompany]);
           setSelectedCompany(newCompany);
           setIsAddCompanyModalOpen(false);
         }}

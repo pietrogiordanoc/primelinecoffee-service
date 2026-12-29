@@ -8,6 +8,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import { formatDate, formatRelativeTime } from '@/utils/dateUtils';
 import { Clock, FileText, Eye, Trash2, Building2, ChevronRight, ChevronDown, Search, Calendar, Image as ImageIcon, ArrowUpDown, ChevronLeft, ChevronRight as ChevronRightIcon, Edit, FilePlus } from 'lucide-react';
 import type { ReportSummary } from '@/types';
+import { personalReportDescription, personalReportLocation, type PersonalReportContext } from '@/utils/mobileListContext';
 import { useTranslation } from 'react-i18next';
 
 export default function ReportHistory() {
@@ -16,6 +17,9 @@ export default function ReportHistory() {
   const { confirm, alert } = useConfirm();
   const { t } = useTranslation();
   const [reports, setReports] = useState<ReportSummary[]>([]);
+  const [reportContext,setReportContext]=useState<Record<string,PersonalReportContext>>({});
+  const [historyOwner,setHistoryOwner]=useState<string|null>(null);
+  const [mobileContext,setMobileContext]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 767px)').matches);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [expandedReport, setExpandedReport] = useState<string | null>(null);
@@ -34,10 +38,19 @@ export default function ReportHistory() {
   }, []);
 
   useEffect(() => {
-    loadReports();
-  }, [userProfile]);
+    setReports([]); setHistoryOwner(null); setReportContext({});
+    void loadReports();
+  }, [userProfile?.id]);
+  useEffect(()=>{
+    const media=window.matchMedia('(max-width: 767px)');
+    const update=()=>setMobileContext(media.matches);
+    media.addEventListener('change',update);
+    return()=>media.removeEventListener('change',update);
+  },[]);
 
   async function loadReports() {
+    const identity=userProfile?.id;
+    if(!identity){setLoading(false);return;}
     try {
       setLoading(true);
 
@@ -45,11 +58,13 @@ export default function ReportHistory() {
       const { data, error } = await supabase.rpc('coffee_personal_service_history');
 
       if (error) throw error;
-      setReports(data || []);
+      if(useAuthStore.getState().userProfile?.id===identity){
+        setReports(data || []);setHistoryOwner(identity);
+      }
     } catch (error) {
       console.error('Error loading reports:', error);
     } finally {
-      setLoading(false);
+      if(useAuthStore.getState().userProfile?.id===identity)setLoading(false);
     }
   }
 
@@ -139,8 +154,8 @@ export default function ReportHistory() {
   const filteredReports = reports
     .filter(report => {
       // Search filter
-      const matchesSearch = report.company_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        report.form_name.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = [report.company_name,report.form_name,report.report_code,report.status]
+        .some(value=>(value||'').toLowerCase().includes(searchQuery.trim().toLowerCase()));
       
       // Date filter
       let matchesDate = true;
@@ -199,6 +214,32 @@ export default function ReportHistory() {
   const startIndex = (currentPage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const paginatedReports = submittedReports.slice(startIndex, endIndex);
+
+  // Secondary, batched detail lookup for the IDs returned by the existing
+  // authenticated personal-history RPC. No company-wide report read and no
+  // additional access permissions. Keep useful summary fields visible even
+  // if the optional location/service details cannot be read.
+  const visibleReportIds = [...draftReports,...paginatedReports].map(report=>report.id).sort().join(',');
+  useEffect(()=>{
+    const controller=new AbortController();
+    const ids=visibleReportIds ? visibleReportIds.split(',') : [];
+    setReportContext({});
+    if(!mobileContext || !userProfile?.id || historyOwner!==userProfile.id || !ids.length) return;
+    void (async()=>{
+      try{
+        const results: PersonalReportContext[]=[];
+        for(let i=0;i<ids.length;i+=100){
+          const {data,error}=await supabase.from('service_reports')
+            .select('id,service_type:form_data->>serviceType,companies(address,city,branch_name)')
+            .in('id',ids.slice(i,i+100)).abortSignal(controller.signal);
+          if(error) throw error;
+          results.push(...((data||[]) as unknown as PersonalReportContext[]));
+        }
+        if(!controller.signal.aborted)setReportContext(Object.fromEntries(results.filter(row=>ids.includes(row.id)).map(row=>[row.id,row])));
+      } catch { /* Optional context; existing personal report summary is retained. */ }
+    })();
+    return()=>controller.abort();
+  },[visibleReportIds,userProfile?.id,historyOwner,mobileContext]);
 
   // Reset to page 1 when search/filter changes
   useEffect(() => {
@@ -330,8 +371,11 @@ export default function ReportHistory() {
                               {report.company_name}
                             </p>
                             <p className="text-xs text-amber-600 leading-none mt-0.5">
-                            {t('history.draft')} • {formatRelativeTime(report.created_at)}
+                            <span className="md:hidden">{t('history.draft')} · {formatDate(report.created_at,'MMM d, yyyy')}</span>
+                            <span className="hidden md:inline">{t('history.draft')} • {formatRelativeTime(report.created_at)}</span>
                             </p>
+                            {personalReportDescription(report,reportContext[report.id]) && <p className="md:hidden mt-1 text-[11px] text-gray-700 leading-tight break-words">{personalReportDescription(report,reportContext[report.id])}</p>}
+                            {personalReportLocation(reportContext[report.id]) && <p className="md:hidden mt-0.5 text-[11px] text-gray-600 leading-tight break-words">{personalReportLocation(reportContext[report.id])}</p>}
                           </div>
                         </div>
                         {isExpanded ? (
@@ -417,8 +461,11 @@ export default function ReportHistory() {
                         {report.company_name}
                       </p>
                       <p className="text-xs text-gray-400 leading-none mt-0.5">
-                        {formatRelativeTime(report.created_at)}
+                        <span className="md:hidden">{formatDate(report.submitted_at||report.created_at,'MMM d, yyyy')}</span>
+                        <span className="hidden md:inline">{formatRelativeTime(report.created_at)}</span>
                       </p>
+                      {personalReportDescription(report,reportContext[report.id]) && <p className="md:hidden mt-1 text-[11px] text-gray-700 leading-tight break-words">{personalReportDescription(report,reportContext[report.id])}</p>}
+                      {personalReportLocation(reportContext[report.id]) && <p className="md:hidden mt-0.5 text-[11px] text-gray-600 leading-tight break-words">{personalReportLocation(reportContext[report.id])}</p>}
                     </div>
                     <span
                       className={`px-1.5 py-0.5 text-xs font-medium rounded-full flex-shrink-0 ${
@@ -428,6 +475,8 @@ export default function ReportHistory() {
                           ? 'bg-blue-100 text-blue-700'
                           : report.status === 'submitted'
                           ? 'bg-yellow-100 text-yellow-700'
+                          : report.status === 'voided'
+                          ? 'bg-red-100 text-red-700'
                           : 'bg-gray-100 text-gray-700'
                       }`}
                     >
@@ -437,7 +486,7 @@ export default function ReportHistory() {
                         ? 'Reviewed'
                         : report.status === 'submitted'
                         ? 'Submitted'
-                        : 'Draft'}
+                        : report.status === 'voided' ? 'Voided' : 'Draft'}
                     </span>
                   </div>
                   {isExpanded ? (

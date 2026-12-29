@@ -17,7 +17,7 @@ export default defineConfig({
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
           'supabase': ['@supabase/supabase-js'],
-          'ui-vendor': ['lucide-react', 'recharts', '@tanstack/react-table'],
+          'ui-vendor': ['lucide-react'],
         },
       },
     },

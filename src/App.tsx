@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, Component, type ComponentType, type ReactNode } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
@@ -13,30 +13,50 @@ import TechnicianLayout from '@/components/layouts/TechnicianLayout';
 // Pages
 import Login from '@/pages/auth/Login';
 import ResetPassword from '@/pages/auth/ResetPassword';
-import Dashboard from '@/pages/admin/Dashboard';
-import TechniciansPage from '@/pages/admin/Technicians';
-import CompaniesPage from '@/pages/admin/Companies';
-import PartsCatalogPage from '@/pages/admin/PartsCatalog';
-import FormReference from '@/pages/admin/FormReference';
-import ReportsPage from '@/pages/admin/Reports';
-import TrashPage from '@/pages/admin/Trash';
-import SettingsPage from '@/pages/admin/Settings';
-import StorageDashboardPage from '@/pages/admin/StorageDashboard';
-import TechnicianViewPage from '@/pages/admin/TechnicianView';
 import TechnicianHome from '@/pages/technician/Home';
-import FillReport from '@/pages/technician/FillReport';
-import ReportFormGate from '@/pages/technician/ReportFormGate';
-import ReportHistory from '@/pages/technician/History';
-import ViewReport from '@/pages/technician/ViewReport';
-import AmendReport from '@/pages/technician/AmendReport';
-import Staff from '@/pages/technician/Staff';
-import ReportPhotos from '@/pages/ReportPhotos';
 
 // Components
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SplashScreen from '@/components/ui/SplashScreen';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import PWAInstallPrompt from '@/components/ui/PWAInstallPrompt';
+
+// Load other routes on demand; keep the auth shell and Create Report entry
+// responsive even on slow mobile connections. The boundary stays inside the
+// protected layout, so route permissions and navigation remain unchanged.
+class PageLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){
+    return this.state.failed ? <div role="alert" className="p-6 text-center space-y-3">
+      <p className="text-sm text-gray-700">Could not load this page. Please reload and try again.</p>
+      <button type="button" onClick={()=>window.location.reload()} className="rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white">Reload page</button>
+    </div> : this.props.children;
+  }
+}
+function lazyPage(load: () => Promise<{ default: ComponentType }>) {
+  const Component = lazy(load);
+  return function DeferredPage() {
+    return <PageLoadBoundary><Suspense fallback={<div role="status" aria-label="Loading page" className="flex items-center justify-center h-48"><LoadingSpinner size="lg" /></div>}><Component /></Suspense></PageLoadBoundary>;
+  };
+}
+const Dashboard = lazyPage(() => import('@/pages/admin/Dashboard'));
+const TechniciansPage = lazyPage(() => import('@/pages/admin/Technicians'));
+const CompaniesPage = lazyPage(() => import('@/pages/admin/Companies'));
+const PartsCatalogPage = lazyPage(() => import('@/pages/admin/PartsCatalog'));
+const FormReference = lazyPage(() => import('@/pages/admin/FormReference'));
+const ReportsPage = lazyPage(() => import('@/pages/admin/Reports'));
+const TrashPage = lazyPage(() => import('@/pages/admin/Trash'));
+const SettingsPage = lazyPage(() => import('@/pages/admin/Settings'));
+const StorageDashboardPage = lazyPage(() => import('@/pages/admin/StorageDashboard'));
+const TechnicianViewPage = lazyPage(() => import('@/pages/admin/TechnicianView'));
+const ReportFormGate = lazyPage(() => import('@/pages/technician/ReportFormGate'));
+const ReportHistory = lazyPage(() => import('@/pages/technician/History'));
+const ViewReport = lazyPage(() => import('@/pages/technician/ViewReport'));
+const AmendReport = lazyPage(() => import('@/pages/technician/AmendReport'));
+const Staff = lazyPage(() => import('@/pages/technician/Staff'));
+const ReportPhotos = lazyPage(() => import('@/pages/ReportPhotos'));
+
 
 function RoleBasedRedirect() {
   const { user, userProfile, setUserProfile } = useAuthStore();
