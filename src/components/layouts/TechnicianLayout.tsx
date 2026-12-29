@@ -21,7 +21,7 @@ export default function TechnicianLayout() {
   };
 
   const handleBackToAdmin = () => {
-    navigate('/admin');
+    navigate('/admin/dashboard');
   };
 
   const navigation = [

@@ -14,3 +14,8 @@ export function moveMenuItem(order:readonly string[],from:string,to:string):stri
  if(fromIndex<0||toIndex<0||fromIndex===toIndex)return [...order];
  const next=[...order];next.splice(fromIndex,1);next.splice(toIndex,0,from);return next;
 }
+
+/** Keep the stored dashboard key, but distinguish direct dashboard navigation from the landing redirect. */
+export function adminMenuDestination(href:string):string {
+ return href==='/admin'?'/admin/dashboard':href;
+}

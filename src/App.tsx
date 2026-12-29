@@ -191,6 +191,7 @@ function App() {
           }
         >
           <Route index element={<Dashboard />} />
+          <Route path="dashboard" element={<Dashboard />} />
           <Route path="technicians" element={<TechniciansPage />} />
           <Route path="access-log" element={<AdminAccessLog />} />
           <Route path="companies" element={<CompaniesPage />} />

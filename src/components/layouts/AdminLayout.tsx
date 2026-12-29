@@ -1,4 +1,4 @@
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
@@ -21,7 +21,9 @@ import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { supabase } from '@/lib/supabase';
-import { normalizeMenuOrder, moveMenuItem } from '@/utils/adminMenuOrder';
+import { normalizeMenuOrder, moveMenuItem, adminMenuDestination } from '@/utils/adminMenuOrder';
+import ConnectionState from '@/components/ui/ConnectionState';
+import { withConnectionTimeout } from '@/utils/connectionTimeout';
 import SystemFooter from '@/components/ui/SystemFooter';
 import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 
@@ -42,6 +44,7 @@ const defaultNavigation = [
 
 export default function AdminLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { userProfile, logout } = useAuthStore();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -55,6 +58,9 @@ export default function AdminLayout() {
   const [draftOrder,setDraftOrder]=useState<string[]|null>(null);
   const [savingOrder,setSavingOrder]=useState(false);
   const [menuAvailable,setMenuAvailable]=useState(false);
+  const [menuResolvedFor,setMenuResolvedFor]=useState<string|null>(null);
+  const menuIdentity=userProfile?.id+':'+userProfile?.role;
+  const isLanding=location.pathname.replace(/\/+$/,'')==='/admin';
   const [menuError,setMenuError]=useState('');
   const dragItem=useRef<string|null>(null);
   const canEditMenu=userProfile?.role==='super_admin';
@@ -63,14 +69,17 @@ export default function AdminLayout() {
   useEffect(()=>{
     let cancelled=false;
     setMenuAvailable(false);
+    setMenuResolvedFor(null);
+    setSavedOrder([]);
     setDraftOrder(null);
     if(userProfile?.role!=='admin'&&userProfile?.role!=='super_admin')return;
     void(async()=>{try{
-      const {data,error}=await supabase.from('coffee_admin_menu_order').select('menu_order').eq('singleton',true).single();
+      const {data,error}=await withConnectionTimeout(supabase.from('coffee_admin_menu_order').select('menu_order').eq('singleton',true).single());
       if(!cancelled&&!error&&data){setSavedOrder(normalizeMenuOrder(defaultNavigation,data.menu_order).map(item=>item.href));setMenuAvailable(true);}
-    }catch{/* Default menu remains available if settings cannot load. */}})();
+    }catch{/* Default menu remains available if settings cannot load. */}
+    finally{if(!cancelled)setMenuResolvedFor(menuIdentity);}})();
     return()=>{cancelled=true;};
-  },[userProfile?.id,userProfile?.role]);
+  },[userProfile?.id,userProfile?.role,menuIdentity]);
   function startMenuEdit(){
     if(!canEditMenu||!menuAvailable)return;
     setMenuError('');setDraftOrder(navigation.map(item=>item.href));
@@ -149,7 +158,7 @@ export default function AdminLayout() {
               {navigation.map((item) => (
                 <NavLink
                   key={item.name}
-                  to={item.href}
+                  to={adminMenuDestination(item.href)}
                   end={item.href === '/admin'}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) =>
@@ -200,7 +209,7 @@ export default function AdminLayout() {
           {/* Navigation */}
           {canEditMenu&&menuAvailable&&<div className="px-4 pt-3">
             {draftOrder?<div className="space-y-2">
-              <p className="text-xs text-gray-600">Drag handles or use arrows. Save to apply.</p>
+              <p className="text-xs text-gray-600">Drag handles or use arrows. First item opens at sign-in. Save to apply.</p>
               <div className="flex items-center gap-2">
                 <button type="button" disabled={savingOrder} onClick={()=>{setDraftOrder(null);setMenuError('')}} className="flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
                 <button type="button" disabled={savingOrder} onClick={()=>void saveMenu()} className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-primary-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-50"><Check className="w-3.5 h-3.5"/>{savingOrder?'Saving…':'Save'}</button>
@@ -223,7 +232,7 @@ export default function AdminLayout() {
             ):navigation.map((item) => (
               <NavLink
                 key={item.name}
-                to={item.href}
+                to={adminMenuDestination(item.href)}
                 end={item.href === '/admin'}
                 className={({ isActive }) =>
                   cn(
@@ -297,7 +306,7 @@ export default function AdminLayout() {
 
         {/* Page content */}
         <main className="flex-1 p-3 md:p-6">
-          <Outlet />
+          {isLanding ? (menuResolvedFor===menuIdentity ? <Navigate to={adminMenuDestination(navigation[0]?.href??'/admin')} replace /> : <ConnectionState onRetry={()=>window.location.reload()} />) : <Outlet />}
         </main>
         <SystemFooter className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-3"/>
       </div>
@@ -311,7 +320,7 @@ export default function AdminLayout() {
             { label: 'Companies', name: 'Companies', href: '/admin/companies', icon: Building2 },
             { label: 'Reports', name: 'Reports', href: '/admin/reports', icon: ClipboardList },
           ].map(item => (
-            <NavLink key={item.href} to={item.href} end={item.end} aria-label={item.name}
+            <NavLink key={item.href} to={adminMenuDestination(item.href)} end={item.end} aria-label={item.name}
               className={({ isActive }) => cn('flex min-w-0 flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600', isActive ? 'text-primary-700' : 'text-gray-500 hover:text-primary-600')}>
               {({isActive}) => <><item.icon aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={isActive ? 2.5 : 2}/><span className="text-[10px] sm:text-xs font-medium leading-none whitespace-nowrap">{item.label}</span></>}
             </NavLink>
