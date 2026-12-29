@@ -22,7 +22,7 @@ interface TechnicianStats {
   avg_photos_per_report: number;
   avg_videos_per_report: number;
   avg_report_size_mb: number;
-  last_report_at: string;
+  last_report_at: string | null;
 }
 
 interface StoragePrediction {
@@ -35,6 +35,7 @@ interface StoragePrediction {
 export default function StorageDashboard() {
   const { settings, fetchSettings } = useSettingsStore();
   const [loading, setLoading] = useState(true);
+  const [statsError,setStatsError]=useState(false);
   const [currentMetrics, setCurrentMetrics] = useState<StorageMetrics | null>(null);
   const [historicalMetrics, setHistoricalMetrics] = useState<StorageMetrics[]>([]);
   const [technicianStats, setTechnicianStats] = useState<TechnicianStats[]>([]);
@@ -58,58 +59,22 @@ export default function StorageDashboard() {
 
   async function loadStorageData() {
     try {
-      setLoading(true);
-
-      // Calculate and update metrics
-      await supabase.rpc('calculate_storage_metrics');
-      await supabase.rpc('update_technician_storage_stats');
-
-      // Get current metrics
-      const { data: metrics } = await supabase
-        .from('storage_metrics')
-        .select('*')
-        .order('measured_at', { ascending: false })
-        .limit(30);
-
-      if (metrics && metrics.length > 0) {
-        setCurrentMetrics(metrics[0]);
-        setHistoricalMetrics(metrics);
-        calculatePrediction(metrics);
-      }
-
-      // Get technician stats
-      const { data: stats } = await supabase
-        .from('technician_storage_stats')
-        .select(`
-          *,
-          technician:technician_id (
-            user:user_id (
-              full_name
-            )
-          )
-        `)
-        .order('total_size_bytes', { ascending: false });
-
-      if (stats) {
-        const formattedStats: TechnicianStats[] = stats.map((stat: any) => ({
-          technician_id: stat.technician_id,
-          technician_name: stat.technician?.user?.full_name || 'Unknown',
-          total_size_bytes: stat.total_size_bytes,
-          photo_count: stat.photo_count,
-          video_count: stat.video_count,
-          report_count: stat.report_count,
-          avg_photos_per_report: stat.avg_photos_per_report || 0,
-          avg_videos_per_report: stat.avg_videos_per_report || 0,
-          avg_report_size_mb: stat.avg_report_size_mb || 0,
-          last_report_at: stat.last_report_at,
-        }));
-        setTechnicianStats(formattedStats);
-      }
-    } catch (error) {
-      console.error('Error loading storage data:', error);
-    } finally {
-      setLoading(false);
-    }
+      setLoading(true);setStatsError(false);
+      const {data:result,error}=await supabase.rpc('coffee_storage_statistics');
+      if(error||!result?.metrics?.length)throw new Error('Storage statistics unavailable');
+      setCurrentMetrics(result.metrics[0]);
+      setHistoricalMetrics(result.metrics);
+      calculatePrediction(result.metrics);
+      setTechnicianStats((result.technicians||[]).map((stat:any)=>({
+        ...stat,total_size_bytes:Number(stat.total_size_bytes||0),
+        avg_photos_per_report:Number(stat.avg_photos_per_report||0),
+        avg_videos_per_report:Number(stat.avg_videos_per_report||0),
+        avg_report_size_mb:Number(stat.avg_report_size_mb||0),
+      })));
+    }catch(error){
+      console.error('Error loading storage data:',error);
+      setStatsError(true);setCurrentMetrics(null);setHistoricalMetrics([]);setTechnicianStats([]);setPrediction(null);
+    }finally{setLoading(false);}
   }
 
   function calculatePrediction(metrics: StorageMetrics[]) {
@@ -123,8 +88,14 @@ export default function StorageDashboard() {
       (a, b) => new Date(a.measured_at).getTime() - new Date(b.measured_at).getTime()
     );
 
-    const first = sortedMetrics[0];
-    const last = sortedMetrics[sortedMetrics.length - 1];
+    // A hard-delete/fresh start creates a new baseline. Keep old snapshots, but don't
+    // extrapolate negative growth from deleted demo attachments.
+    let baseline=0;
+    for(let i=1;i<sortedMetrics.length;i++) if(sortedMetrics[i].total_size_bytes<sortedMetrics[i-1].total_size_bytes)baseline=i;
+    const series=sortedMetrics.slice(baseline);
+    if(series.length<2){setPrediction(null);return;}
+    const first=series[0];
+    const last=series[series.length-1];
 
     const daysDiff = Math.max(
       1,
@@ -134,6 +105,7 @@ export default function StorageDashboard() {
 
     const bytesDiff = last.total_size_bytes - first.total_size_bytes;
     const avgDailyGrowthBytes = bytesDiff / daysDiff;
+    if(avgDailyGrowthBytes<=0){setPrediction(null);return;}
     const avgDailyGrowthMB = avgDailyGrowthBytes / (1024 * 1024);
 
     const remainingBytes = STORAGE_LIMIT_BYTES - last.total_size_bytes;
@@ -145,7 +117,7 @@ export default function StorageDashboard() {
         : null;
 
     const confidence =
-      metrics.length >= 14 ? 'high' : metrics.length >= 7 ? 'medium' : 'low';
+      series.length >= 14 ? 'high' : series.length >= 7 ? 'medium' : 'low';
 
     setPrediction({
       daysUntilFull,
@@ -197,6 +169,11 @@ export default function StorageDashboard() {
     );
   }
 
+  if(statsError) return <div role="alert" className="p-5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900">
+    <p className="font-medium">Storage statistics are unavailable. Super Admin access is required.</p>
+    <button type="button" className="mt-2 text-sm font-medium underline" onClick={()=>void loadStorageData()}>Try again</button>
+  </div>;
+
   const percentage = getStoragePercentage();
   const usedGB = currentMetrics ? currentMetrics.total_size_bytes / (1024 ** 3) : 0;
 
@@ -204,7 +181,7 @@ export default function StorageDashboard() {
     <div className="space-y-4 md:space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Storage Dashboard</h1>
-        <p className="text-sm md:text-base text-gray-600 mt-1">Monitor and manage storage usage</p>
+        <p className="text-sm md:text-base text-gray-600 mt-1">Track report-linked media, including attachments in Trash. Unlinked backup objects are not included.</p>
       </div>
 
       {/* Storage Overview */}
@@ -212,7 +189,7 @@ export default function StorageDashboard() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <HardDrive className="w-5 md:w-6 h-5 md:h-6 text-blue-600" />
-            <h2 className="text-base md:text-lg font-semibold text-gray-900">Storage Usage</h2>
+            <h2 className="text-base md:text-lg font-semibold text-gray-900">Report Attachment Storage</h2>
           </div>
           {getStorageLevelIcon()}
         </div>
@@ -267,7 +244,7 @@ export default function StorageDashboard() {
             <div className="text-lg md:text-2xl font-bold text-green-900">
               {currentMetrics?.report_count || 0}
             </div>
-            <div className="text-xs md:text-sm text-green-700">Reports</div>
+            <div className="text-xs md:text-sm text-green-700">Reports with files</div>
           </div>
         </div>
       </div>

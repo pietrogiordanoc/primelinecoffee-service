@@ -62,6 +62,7 @@ export default function Dashboard() {
   const { settings, fetchSettings } = useSettingsStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [statsError,setStatsError]=useState(false);
   const [recentReports, setRecentReports] = useState<any[]>([]);
   const [storageMetrics, setStorageMetrics] = useState<StorageMetrics | null>(null);
   const [technicianStats, setTechnicianStats] = useState<TechnicianStat[]>([]);
@@ -85,279 +86,27 @@ export default function Dashboard() {
   async function loadDashboardData() {
     try {
       setLoading(true);
-      const [
-        { count: totalReports },
-        { count: totalTechnicians },
-        { count: totalCompanies },
-        { count: completedReports },
-        { count: pendingReports },
-      ] = await Promise.all([
-        supabase.from('service_reports').select('*', { count: 'exact', head: true }),
-        supabase.from('technicians').select('*', { count: 'exact', head: true }).eq('is_active', true),
-        supabase.from('companies').select('*', { count: 'exact', head: true }).eq('is_active', true),
-        supabase.from('service_reports').select('*', { count: 'exact', head: true }).eq('status', 'completed'),
-        supabase.from('service_reports').select('*', { count: 'exact', head: true }).in('status', ['draft', 'submitted']),
+      setStatsError(false);
+      const [{data:result,error}, {data:recent,error:recentError}]=await Promise.all([
+        supabase.rpc('coffee_dashboard_statistics'),
+        supabase.from('report_summary').select('*').order('created_at',{ascending:false}).limit(5),
       ]);
-
-      setStats({
-        total_reports: totalReports || 0,
-        pending_reports: pendingReports || 0,
-        completed_reports: completedReports || 0,
-        total_technicians: totalTechnicians || 0,
-        total_companies: totalCompanies || 0,
-        reports_this_month: 0,
-        reports_this_week: 0,
-      });
-
-      // Load recent reports
-      const { data: recentReportsData } = await supabase
-        .from('report_summary')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(5);
-
-      setRecentReports(recentReportsData || []);
-
-      // Load storage metrics
-      await loadStorageMetrics();
-
-      // Load statistics
-      await loadTechnicianStats();
-      await loadCompanyStats();
-    } catch (error) {
-      console.error('Error loading dashboard:', error);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadTechnicianStats() {
-    try {
-      // Update stats first
-      await supabase.rpc('update_technician_storage_stats');
-
-      // Get technician stats
-      const { data: stats } = await supabase
-        .from('technician_storage_stats')
-        .select(`
-          *,
-          technician:technician_id (
-            user:user_id (
-              full_name
-            )
-          )
-        `)
-        .order('report_count', { ascending: false })
-        .limit(10);
-
-      // Get service type counts per technician
-      const { data: reports } = await supabase
-        .from('service_reports')
-        .select('technician_id, service_type');
-
-      const techServiceTypes = new Map<string, ServiceTypeCounts>();
-      const globalServiceTypes: ServiceTypeCounts = {
-        delivery: 0,
-        pickup: 0,
-        service: 0,
-        tuneup: 0,
-        training: 0,
-        other: 0
-      };
-
-      reports?.forEach((report: any) => {
-        // Process per-technician stats (skip if technician_id is NULL - admin reports)
-        if (report.technician_id) {
-          if (!techServiceTypes.has(report.technician_id)) {
-            techServiceTypes.set(report.technician_id, {
-              delivery: 0,
-              pickup: 0,
-              service: 0,
-              tuneup: 0,
-              training: 0,
-              other: 0
-            });
-          }
-          
-          const counts = techServiceTypes.get(report.technician_id)!;
-          const serviceType = report.service_type?.toLowerCase() || 'other';
-          
-          // Count for technician
-          if (serviceType === 'delivery') counts.delivery++;
-          else if (serviceType === 'pick up' || serviceType === 'pickup') counts.pickup++;
-          else if (serviceType === 'service') counts.service++;
-          else if (serviceType === 'tune up' || serviceType === 'tuneup') counts.tuneup++;
-          else if (serviceType === 'training') counts.training++;
-          else counts.other++;
-        }
-        
-        // Count for global stats (include ALL reports, even admin-created ones)
-        const serviceType = report.service_type?.toLowerCase() || 'other';
-        if (serviceType === 'delivery') globalServiceTypes.delivery++;
-        else if (serviceType === 'pick up' || serviceType === 'pickup') globalServiceTypes.pickup++;
-        else if (serviceType === 'service') globalServiceTypes.service++;
-        else if (serviceType === 'tune up' || serviceType === 'tuneup') globalServiceTypes.tuneup++;
-        else if (serviceType === 'training') globalServiceTypes.training++;
-        else globalServiceTypes.other++;
-      });
-
-      setServiceTypeStats(globalServiceTypes);
-
-      if (stats) {
-        const formattedStats: TechnicianStat[] = stats.map((stat: any) => {
-          const serviceCounts = techServiceTypes.get(stat.technician_id) || {
-            delivery: 0,
-            pickup: 0,
-            service: 0,
-            tuneup: 0,
-            training: 0,
-            other: 0
-          };
-          
-          return {
-            technician_id: stat.technician_id,
-            technician_name: stat.technician?.user?.full_name || 'Unknown',
-            report_count: stat.report_count || 0,
-            photo_count: stat.photo_count || 0,
-            video_count: stat.video_count || 0,
-            total_size_bytes: stat.total_size_bytes || 0,
-            service_types: serviceCounts
-          };
-        });
-        setTechnicianStats(formattedStats);
-      }
-    } catch (error) {
-      console.error('Error loading technician stats:', error);
-    }
-  }
-
-  async function loadCompanyStats() {
-    try {
-      // Get company report stats
-      const { data: stats } = await supabase
-        .from('service_reports')
-        .select(`
-          company_id,
-          company:companies(name),
-          id,
-          service_type
-        `);
-
-      if (stats) {
-        // Group by company and count reports
-        const companyMap = new Map<string, { name: string; count: number }>();
-        const companyServiceTypes = new Map<string, ServiceTypeCounts>();
-        
-        stats.forEach((report: any) => {
-          const companyId = report.company_id;
-          const companyName = report.company?.name || 'Unknown';
-          
-          if (companyMap.has(companyId)) {
-            companyMap.get(companyId)!.count++;
-          } else {
-            companyMap.set(companyId, { name: companyName, count: 1 });
-          }
-          
-          // Count service types
-          if (!companyServiceTypes.has(companyId)) {
-            companyServiceTypes.set(companyId, {
-              delivery: 0,
-              pickup: 0,
-              service: 0,
-              tuneup: 0,
-              training: 0,
-              other: 0
-            });
-          }
-          
-          const counts = companyServiceTypes.get(companyId)!;
-          const serviceType = report.service_type?.toLowerCase() || 'other';
-          
-          if (serviceType === 'delivery') counts.delivery++;
-          else if (serviceType === 'pick up' || serviceType === 'pickup') counts.pickup++;
-          else if (serviceType === 'service') counts.service++;
-          else if (serviceType === 'tune up' || serviceType === 'tuneup') counts.tuneup++;
-          else if (serviceType === 'training') counts.training++;
-          else counts.other++;
-        });
-
-        // Get photo and video counts per company
-        const { data: photos } = await supabase
-          .from('report_photos')
-          .select(`
-            service_report:service_reports(company_id),
-            file_type
-          `);
-
-        const companyPhotos = new Map<string, { photos: number; videos: number }>();
-        
-        photos?.forEach((photo: any) => {
-          const companyId = photo.service_report?.company_id;
-          if (!companyId) return;
-          
-          if (!companyPhotos.has(companyId)) {
-            companyPhotos.set(companyId, { photos: 0, videos: 0 });
-          }
-          
-          const counts = companyPhotos.get(companyId)!;
-          if (photo.file_type === 'photo') {
-            counts.photos++;
-          } else if (photo.file_type === 'video') {
-            counts.videos++;
-          }
-        });
-
-        // Combine data
-        const formattedStats: CompanyStat[] = Array.from(companyMap.entries())
-          .map(([companyId, data]) => {
-            const mediaCounts = companyPhotos.get(companyId) || { photos: 0, videos: 0 };
-            const serviceCounts = companyServiceTypes.get(companyId) || {
-              delivery: 0,
-              pickup: 0,
-              service: 0,
-              tuneup: 0,
-              training: 0,
-              other: 0
-            };
-            
-            return {
-              company_id: companyId,
-              company_name: data.name,
-              report_count: data.count,
-              photo_count: mediaCounts.photos,
-              video_count: mediaCounts.videos,
-              service_types: serviceCounts
-            };
-          })
-          .sort((a, b) => b.report_count - a.report_count)
-          .slice(0, 10);
-
-        setCompanyStats(formattedStats);
-      }
-    } catch (error) {
-      console.error('Error loading company stats:', error);
-    }
-  }
-
-  async function loadStorageMetrics() {
-    try {
-      // Calculate current metrics
-      await supabase.rpc('calculate_storage_metrics');
-
-      // Get latest metrics
-      const { data } = await supabase
-        .from('storage_metrics')
-        .select('*')
-        .order('measured_at', { ascending: false })
-        .limit(1)
-        .single();
-
-      if (data) {
-        setStorageMetrics(data);
-      }
-    } catch (error) {
-      console.error('Error loading storage metrics:', error);
-    }
+      if(error||!result?.stats)throw new Error('Dashboard statistics unavailable');
+      setStats(result.stats);
+      setTechnicianStats(result.technicians||[]);
+      setCompanyStats(result.companies||[]);
+      setServiceTypeStats(result.service_types);
+      setStorageMetrics(result.storage);
+      setRecentReports(recentError?[]:recent||[]);
+    }catch(error){
+      console.error('Error loading dashboard:',error);
+      setStatsError(true);
+      setStats(null);
+      setTechnicianStats([]);
+      setCompanyStats([]);
+      setRecentReports([]);
+      setStorageMetrics(null);
+    }finally{setLoading(false);}
   }
 
   function formatBytes(bytes: number): string {
@@ -398,6 +147,11 @@ export default function Dashboard() {
       </div>
     );
   }
+
+  if(statsError) return <div role="alert" className="p-5 rounded-lg border border-amber-200 bg-amber-50 text-amber-900">
+    <p className="font-medium">Dashboard statistics are temporarily unavailable.</p>
+    <button type="button" className="mt-2 text-sm font-medium underline" onClick={()=>void loadDashboardData()}>Try again</button>
+  </div>;
 
   const statCards = [
     {
@@ -463,7 +217,7 @@ export default function Dashboard() {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-1.5">
                 <HardDrive className="w-3.5 md:w-4 h-3.5 md:h-4 text-blue-600" />
-                <h2 className="text-xs md:text-sm font-semibold text-gray-900">Storage</h2>
+                <h2 className="text-xs md:text-sm font-semibold text-gray-900">Report Files</h2>
                 {getStorageLevel() === 'critical' && (
                   <AlertTriangle className="w-3.5 md:w-4 h-3.5 md:h-4 text-red-600" />
                 )}
@@ -526,7 +280,7 @@ export default function Dashboard() {
                 <FileText className="w-3 md:w-3.5 h-3 md:h-3.5 text-green-600" />
                 <div className="flex flex-col md:flex-row items-center md:items-baseline md:gap-1">
                   <span className="text-xs md:text-sm font-bold text-green-900">{storageMetrics.report_count}</span>
-                  <span className="text-[8px] md:text-[10px] text-green-700">Reports</span>
+                  <span className="text-[8px] md:text-[10px] text-green-700">Reports with files</span>
                 </div>
               </div>
             </div>
