@@ -6,6 +6,8 @@ import { useConfirm } from '@/contexts/ConfirmContext';
 import { useSettingsStore } from '@/stores/settingsStore';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import PartPicker from '@/components/parts/PartPicker';
+import { invalidUsedPart, type UsedPart } from '@/utils/partsCatalog';
 import LoadingSpinner from '@/components/ui/LoadingSpinner';
 import SignaturePad from '@/components/ui/SignaturePad';
 import { Camera, X, Check, Plus, Trash2, ChevronDown, ChevronUp, Image, Video, Upload, Edit } from 'lucide-react';
@@ -34,7 +36,7 @@ interface EquipmentRecord {
   serial: string;
   problem: string;
   work_performed: string;
-  parts_used: Array<{ name: string; quantity: number }>;
+  parts_used: UsedPart[];
   files: UploadedFile[]; // Changed from photos to files (includes photos and videos)
   collapsed: boolean;
 }
@@ -410,14 +412,14 @@ export default function FillReport() {
     );
   }
 
-  function updatePart(equipmentId: string, partIndex: number, field: 'name' | 'quantity', value: any) {
+  function updatePart(equipmentId: string, partIndex: number, value: UsedPart) {
     setEquipmentRecords(
       equipmentRecords.map(r =>
         r.id === equipmentId
           ? {
               ...r,
               parts_used: r.parts_used.map((part, idx) =>
-                idx === partIndex ? { ...part, [field]: value } : part
+                idx === partIndex ? value : part
               ),
             }
           : r
@@ -728,6 +730,11 @@ export default function FillReport() {
     // In edit mode, use editReportId instead of companyId check
     if (!isEditMode && !companyId) {
       await alert('No company selected.', 'Error');
+      return;
+    }
+
+    if (!isDraft && equipmentRecords.some(record => record.parts_used.some(invalidUsedPart))) {
+      await alert('Select or describe every part and enter a positive whole-number quantity.', 'Incomplete parts');
       return;
     }
 
@@ -1194,38 +1201,18 @@ export default function FillReport() {
                       {equipment.parts_used.length > 0 && (
                         <div className="space-y-1">
                           {equipment.parts_used.map((part, partIdx) => (
-                            <div key={partIdx} className="flex gap-1">
-                              <input
-                                type="text"
-                                value={part.name}
-                                onChange={(e) => updatePart(equipment.id, partIdx, 'name', e.target.value)}
-                                placeholder="Part name"
-                                className="flex-1 px-2 py-1 border border-gray-300 rounded text-xs"
-                              />
-                              <input
-                                type="number"
-                                value={part.quantity}
-                                onChange={(e) => updatePart(equipment.id, partIdx, 'quantity', parseInt(e.target.value) || 0)}
-                                placeholder="Qty"
-                                className="w-16 px-2 py-1 border border-gray-300 rounded text-xs"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => removePartFromEquipment(equipment.id, partIdx)}
-                                className="p-1 text-red-600 hover:bg-red-50 rounded"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </div>
+                            <PartPicker key={partIdx} part={part}
+                              onChange={value => updatePart(equipment.id, partIdx, value)}
+                              onRemove={() => removePartFromEquipment(equipment.id, partIdx)} />
                           ))}
                         </div>
                       )}
                       <button
                         type="button"
                         onClick={() => addPartToEquipment(equipment.id)}
-                        className="mt-2 text-xs text-primary-600 hover:text-primary-700"
+                        className="mt-2 inline-flex items-center gap-1.5 px-3 py-2 border border-primary-200 rounded-lg bg-white text-sm font-medium text-primary-700 hover:bg-primary-50"
                       >
-                        + Add Part
+                        <Plus size={16} /> Add Part
                       </button>
                     </div>
 

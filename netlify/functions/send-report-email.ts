@@ -2,6 +2,7 @@ import { Handler, HandlerEvent } from '@netlify/functions';
 import { Resend } from 'resend';
 import { createClient } from '@supabase/supabase-js';
 import WebSocket from 'ws';
+import { manualParts } from '../../src/utils/partsCatalog';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -161,7 +162,7 @@ const handler: Handler = async (event: HandlerEvent) => {
     
     // Build simple subject line with just code, date, company, and technician
     const technicianName = report.technician?.user?.full_name || report.technician?.user?.email || report.form_data?.technicianName || 'Admin User';
-    const emailSubject = `${report.form.name} ${formattedDate} ${report.company.name} by ${technicianName}`;
+    const emailSubject = `${manualParts(report.form_data).length ? '[Parts review] ' : ''}${report.form.name} ${formattedDate} ${report.company.name} by ${technicianName}`;
     
     const { data: emailData, error: emailError } = await resend.emails.send({
       from: `${fromName} <${fromEmail}>`,
@@ -261,6 +262,8 @@ function generateEmailHtml(report: any, photoLinks: string[], appUrl: string): s
     ? report.form_data.equipmentRecords
     : [];
 
+  const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] || character));
+  const otherCount = manualParts(report.form_data).length;
   const equipmentRecordsHtml = equipmentRecords.map((equipment: any, index: number) => {
     const detailCell = (label: string, value: any, extraStyle = '') => value !== undefined && value !== null && value !== '' ? `
       <td width="${label === 'Serial Number' ? '34%' : '33%'}" valign="top" style="padding: 12px; border-right: 1px solid #e5e7eb; ${extraStyle}">
@@ -297,7 +300,9 @@ function generateEmailHtml(report: any, photoLinks: string[], appUrl: string): s
               ${equipment.hours !== undefined && equipment.hours !== null ? `<tr><td colspan="3" style="padding: 0 12px 10px; color: #4b5563; font-size: 12px; font-family: Arial, sans-serif;">Labor: <strong>${equipment.hours} ${equipment.hours === 1 ? 'hour' : 'hours'}</strong></td></tr>` : ''}
               ${textBlock('Problem / Issue', equipment.problem)}
               ${textBlock('Work Performed', equipment.work_performed)}
-              ${textBlock('Parts Used', equipment.parts_used)}
+              ${Array.isArray(equipment.parts_used) && equipment.parts_used.length ? `
+                <tr><td style="padding:12px 14px;border-top:1px solid #e5e7eb"><p style="margin:0 0 5px;color:#6b7280;font-size:10px;font-weight:bold;text-transform:uppercase">Parts Used</p>
+                ${equipment.parts_used.map((part: any) => `<p style="margin:4px 0;color:#374151;font-size:13px">${part.code ? escapeHtml(part.code) + ' · ' : ''}${escapeHtml(part.name)} × ${escapeHtml(part.quantity)} ${part.source === 'other' ? '<strong style="color:#92400e"> (Other — review)</strong>' : ''}</p>`).join('')}</td></tr>` : ''}
             </table>
           </td>
         </tr>
@@ -448,6 +453,9 @@ function generateEmailHtml(report: any, photoLinks: string[], appUrl: string): s
             </td>
           </tr>
 
+          ${otherCount ? `
+          <tr><td style="padding:12px 20px"><div style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:14px;font-size:13px"><strong>Parts catalog review</strong><br>${otherCount} manually entered part(s). Review the Other entries in the report and update the catalog as appropriate.</div></td></tr>
+          ` : ''}
           ${equipmentRecordsHtml ? `
           <!-- Equipment Records -->
           <tr>
