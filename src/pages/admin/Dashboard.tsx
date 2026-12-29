@@ -413,7 +413,7 @@ export default function Dashboard() {
       color: 'purple',
     },
     {
-      name: 'Customers',
+      name: 'Companies',
       value: stats?.total_companies || 0,
       icon: Building2,
       color: 'indigo',
@@ -563,8 +563,8 @@ export default function Dashboard() {
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
               >
-                <span className="md:hidden">Customers</span>
-                <span className="hidden md:inline">By Customer</span>
+                <span className="md:hidden">Companies</span>
+                <span className="hidden md:inline">By Company</span>
               </button>
             </div>
           </div>
