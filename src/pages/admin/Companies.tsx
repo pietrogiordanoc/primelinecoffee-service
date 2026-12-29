@@ -199,13 +199,13 @@ export default function CompaniesPage() {
             <option value={50}>50</option>
           </select>
           <span className="text-gray-500">
-            {sortedCompanies.length} total
+            {customerGroups.reduce((count,group)=>count+1+group.branches.length,0)} shown · {sortedCompanies.length} total
           </span>
         </div>
       </div>
 
       {/* Companies Table - Desktop */}
-      {sortedCompanies.length > 0 ? (
+      {customerGroups.length > 0 ? (
         <Card>
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[900px]">
@@ -511,7 +511,7 @@ export default function CompaniesPage() {
         <Card>
           <div className="p-8 md:p-12 text-center">
             <Building2 className="w-12 h-12 mx-auto text-gray-400 mb-4" />
-            <p className="text-gray-500 mb-4">No companies registered</p>
+            <p className="text-gray-500 mb-4">{companies.length?'No matching companies':'No companies registered'}</p>
             <Button onClick={() => setIsModalOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Add First Company
