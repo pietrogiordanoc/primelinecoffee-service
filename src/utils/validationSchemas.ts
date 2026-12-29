@@ -16,6 +16,8 @@ export const registerSchema = z.object({
 
 // Company schemas
 export const companySchema = z.object({
+  external_ship_to: z.string().optional(),
+  source_salesperson: z.string().optional(),
   name: z.string().min(2, 'Name must be at least 2 characters'),
   address: z.string().optional(),
   city: z.string().optional(),

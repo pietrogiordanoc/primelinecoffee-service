@@ -1,3 +1,4 @@
+import CompanyImportModal from '@/components/ui/CompanyImportModal';
 import RecordAuditHistory, { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
 import { companyAuthHeaders } from '@/utils/companyAuth';
 import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
@@ -27,6 +28,9 @@ export default function CompaniesPage() {
   const { companies, setCompanies, loading, setLoading } = useCompanyStore();
   const { confirm, alert } = useConfirm();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [importOpen,setImportOpen]=useState(false);
+  const [search,setSearch]=useState('');
+  const [statusFilter,setStatusFilter]=useState('all');
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
   const [sortField, setSortField] = useState<SortField>('name');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
@@ -60,12 +64,13 @@ export default function CompaniesPage() {
     return (a.branch_name || '').localeCompare(b.branch_name || '');
   });
 
+  const matchesCompany=(c:Company)=>(statusFilter==='all'||(statusFilter==='active')===!!c.is_active) && [c.name,c.city,c.address,c.customer_code,c.external_ship_to,c.source_salesperson,c.contact_name,c.contact_email,c.contact_phone,c.branch_name].some(v=>(v||'').toLowerCase().includes(search.trim().toLowerCase()));
   const customerGroups = sortedCompanies
     .filter(company => !company.parent_company_id)
     .map(parent => ({
       parent,
       branches: sortedCompanies.filter(company => company.parent_company_id === parent.id),
-    }));
+    })).filter(group=>matchesCompany(group.parent)||group.branches.some(matchesCompany));
 
   // Pagination
   const totalPages = Math.ceil(customerGroups.length / itemsPerPage);
@@ -76,18 +81,18 @@ export default function CompaniesPage() {
   // Reset to page 1 when sorting changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [sortField, sortDirection]);
+  }, [sortField, sortDirection, search, statusFilter]);
 
   async function loadCompanies() {
     try {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from('companies')
-        .select('*')
-        .order('name', { ascending: true });
-
-      if (error) throw error;
-      setCompanies(data || []);
+      if(!companies.length)setLoading(true);
+      const all:Company[]=[];
+      for(let start=0;;start+=500){
+        const {data,error}=await supabase.from('companies').select('*').order('name',{ascending:true}).order('id').range(start,start+499);
+        if(error)throw error;
+        all.push(...(data||[]));if((data||[]).length<500)break;
+      }
+      setCompanies(all);
     } catch (error) {
       console.error('Error loading companies:', error);
     } finally {
@@ -138,13 +143,14 @@ export default function CompaniesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Companies</h1>
-        <AuditHistoryButton kind="company" />
+        <div className="flex flex-wrap gap-2"><AuditHistoryButton kind="company" /><Button size="sm" variant="secondary" onClick={()=>setImportOpen(true)}>Import / Review</Button></div>
         <Button onClick={() => setIsModalOpen(true)} size="sm" className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-1" />
           Add
         </Button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2"><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies, Ship To, salesperson…"/><select className="border rounded-lg px-3 py-2 text-sm" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
       {/* Sort Controls & Pagination */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <button
@@ -278,6 +284,7 @@ export default function CompaniesPage() {
                         </div>
                         <span className="text-sm font-medium text-gray-900">
                           {parent.name}
+                          {parent.external_ship_to&&<span className="block text-xs font-normal text-gray-500">Ship To: {parent.external_ship_to}{parent.source_salesperson&&` · ${parent.source_salesperson}`}</span>}
                         </span>
                         <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
                         {branches.length > 0 && <span className="text-[10px] text-gray-500">{branches.length} {branches.length === 1 ? 'branch' : 'branches'}</span>}
@@ -347,7 +354,7 @@ export default function CompaniesPage() {
                       <td className="px-3 py-2 text-sm text-gray-900">{branch.contact_name || '-'}</td>
                       <td className="px-3 py-2 text-sm text-gray-600">{branch.contact_email || '-'}</td>
                       <td className="px-3 py-2 text-sm text-gray-600">{branch.contact_phone || '-'}</td>
-                      <td className="px-3 py-2"><span className="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">{branch.is_active ? 'Active' : 'Inactive'}</span></td>
+                      <td className="px-3 py-2"><span className={`px-2 py-0.5 text-xs font-medium rounded-full ${branch.is_active?'bg-green-100 text-green-700':'bg-red-100 text-red-700'}`}>{branch.is_active ? 'Active' : 'Inactive'}</span></td>
                       <td className="px-3 py-2"><div className="flex items-center justify-end gap-2">
                         <button onClick={() => { setEditingCompany(branch); setIsModalOpen(true); }} className="p-2 text-gray-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Edit"><Edit2 className="w-4 h-4" /></button>
                         <button onClick={() => handleDelete(branch)} className="p-2 text-gray-600 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Delete"><Trash2 className="w-4 h-4" /></button>
@@ -513,6 +520,7 @@ export default function CompaniesPage() {
         </Card>
       )}
 
+      <CompanyImportModal isOpen={importOpen} onClose={()=>setImportOpen(false)} onSuccess={loadCompanies}/>
       {/* Add/Edit Modal */}
       <CompanyModal
         isOpen={isModalOpen}
@@ -563,6 +571,9 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
   useEffect(() => {
     if (company && isOpen) {
       setValue('name', company.name || '');
+      setValue('external_ship_to',company.external_ship_to||'');
+      setValue('source_salesperson',company.source_salesperson||'');
+      setValue('is_active',!!company.is_active);
       setValue('address', company.address || '');
       setValue('city', company.city || '');
       setValue('state', company.state || '');
@@ -575,7 +586,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
       setIsBranch(false);
       setParentCompanyId(null);
     } else if (!company && isOpen) {
-      reset();
+      reset({name:'',is_active:true,external_ship_to:'',source_salesperson:'',address:'',city:'',state:'',postal_code:'',contact_name:'',contact_email:'',contact_phone:'',notes:'',branch_name:''});
       setIsBranch(false);
       setParentCompanyId(null);
     }
@@ -703,6 +714,10 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
               />
             </div>
 
+            <Input {...register('external_ship_to')} label="Ship To Number"/>
+            <Input {...register('source_salesperson')} label="Source Salesperson"/>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...register('is_active')}/> Active company</label>
+            <div />
             <Input
               {...register('address')}
               label="Address"
