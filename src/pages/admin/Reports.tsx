@@ -1,3 +1,4 @@
+import { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
 import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
 import { missingCompanyInformation, type CompanyInformation } from '@/utils/companyCompleteness';
 import { useEffect, useState } from 'react';
@@ -367,6 +368,7 @@ export default function ReportsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-gray-900">Service Reports</h1>
+          <AuditHistoryButton kind="report" />
           <p className="text-sm md:text-base text-gray-600 mt-1">Review and manage technical reports</p>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import RecordAuditHistory from '@/components/ui/RecordAuditHistory';
 import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -935,6 +936,7 @@ export default function ViewReport() {
           </div>
         </Card>
       )}
+      {reportId && <RecordAuditHistory key={reportId} kind="report" entityId={reportId} />}
     </div>
   );
 }
