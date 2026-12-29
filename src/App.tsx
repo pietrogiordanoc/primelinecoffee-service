@@ -45,6 +45,8 @@ const TechniciansPage = lazyPage(() => import('@/pages/admin/Technicians'));
 const CompaniesPage = lazyPage(() => import('@/pages/admin/Companies'));
 const PartsCatalogPage = lazyPage(() => import('@/pages/admin/PartsCatalog'));
 const FormReference = lazyPage(() => import('@/pages/admin/FormReference'));
+const AdminHelp = lazyPage(() => import('@/pages/HelpGuide').then(m=>({default:()=> <m.default manage />})));
+const TechnicianHelp = lazyPage(() => import('@/pages/HelpGuide'));
 const ReportsPage = lazyPage(() => import('@/pages/admin/Reports'));
 const TrashPage = lazyPage(() => import('@/pages/admin/Trash'));
 const SettingsPage = lazyPage(() => import('@/pages/admin/Settings'));
@@ -205,6 +207,7 @@ function App() {
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="parts" element={<PartsCatalogPage />} />
           <Route path="forms" element={<FormReference />} />
+          <Route path="help" element={<AdminHelp />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="reports/:reportId" element={<ViewReport />} />
           <Route path="trash" element={<TrashPage />} />
@@ -245,6 +248,7 @@ function App() {
           <Route path="report/:reportId/amend" element={<AmendReport />} />
           <Route path="history" element={<ReportHistory />} />
           <Route path="staff" element={<Staff />} />
+          <Route path="help" element={<TechnicianHelp />} />
         </Route>
 
         {/* Redirect based on role */}

@@ -15,6 +15,7 @@ import {
   X,
   FilePlus,
   Wrench,
+  BookOpen,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
@@ -41,6 +42,7 @@ export default function AdminLayout() {
     { name: 'Companies', href: '/admin/companies', icon: Building2 },
     { name: 'Parts Catalog', href: '/admin/parts', icon: Package },
     { name: 'Forms', href: '/admin/forms', icon: FileText },
+    { name: 'Help / Guide', href: '/admin/help', icon: BookOpen },
     { name: 'Trash', href: '/admin/trash', icon: Trash2 },
     { name: 'Storage', href: '/admin/storage', icon: HardDrive },
     { name: 'Settings', href: '/admin/settings', icon: Settings },

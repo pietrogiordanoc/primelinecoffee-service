@@ -1,5 +1,5 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { Home, ClipboardList, LogOut, Users, ArrowLeft } from 'lucide-react';
+import { Home, ClipboardList, LogOut, Users, ArrowLeft, BookOpen } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
@@ -26,6 +26,7 @@ export default function TechnicianLayout() {
     { name: t('nav.home'), label: 'Home', href: '/technician', icon: Home, end: true },
     { name: t('nav.history'), label: 'History', href: '/technician/history', icon: ClipboardList, end: false },
     { name: t('nav.staff'), label: 'Staff', href: '/technician/staff', icon: Users, end: false },
+    { name: 'Help / Guide', label: 'Help', href: '/technician/help', icon: BookOpen, end: false },
   ];
 
   return (
@@ -99,7 +100,7 @@ export default function TechnicianLayout() {
 
       <nav aria-label="Technician navigation" className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 md:relative"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-        <div className="grid grid-cols-4 items-stretch h-[60px] px-1">
+        <div className="grid grid-cols-5 items-stretch h-[60px] px-1">
           {navigation.map((item) => (
             <NavLink key={item.href} to={item.href} end={item.end} aria-label={item.name}
               className={({isActive}) => cn('flex min-w-0 flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600', isActive ? 'text-primary-700' : 'text-gray-500 hover:text-primary-600')}>
