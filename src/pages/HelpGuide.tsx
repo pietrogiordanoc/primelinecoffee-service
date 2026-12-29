@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Search, Plus, Pencil, Eye, EyeOff, ChevronRight } from 'lucide-react';
+import { Search, Plus, Pencil, Eye, EyeOff, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 import ListPagination from '@/components/ui/ListPagination';
 import { clampPage } from '@/utils/pagination';
 
@@ -70,8 +71,8 @@ export default function HelpGuide({manage=false}:{manage?:boolean}) {
 
   return <section className="space-y-4">
     <div className="flex items-start justify-between gap-3">
-      <div><h1 className="flex items-center gap-2 text-xl font-semibold text-gray-900"><BookOpen className="w-6 h-6 text-primary-600" /> Help / Guide</h1>
-      <p className="text-sm text-gray-600 mt-1">Coffee Service instructions and practical reference.</p></div>
+      <div><h1 className="flex items-center gap-2 text-xl font-semibold text-gray-900"><TechnicianGuideIcon className="w-6 h-6 text-primary-600" /> Technician Guide</h1>
+      <p className="text-sm text-gray-600 mt-1">Coffee equipment, service procedures and practical reference maintained by operations staff.</p></div>
       {admin&&<Button onClick={()=>openEditor()}><Plus className="w-4 h-4 mr-1"/> Add article</Button>}
     </div>
     <div className="flex flex-col sm:flex-row gap-2">

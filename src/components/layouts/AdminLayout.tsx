@@ -14,7 +14,6 @@ import {
   Menu,
   X,
   Wrench,
-  BookOpen,
   ShieldCheck,
   GripVertical, ArrowUp, ArrowDown, SlidersHorizontal, Check,
 } from 'lucide-react';
@@ -24,6 +23,8 @@ import { cn } from '@/utils/helpers';
 import { supabase } from '@/lib/supabase';
 import { normalizeMenuOrder, moveMenuItem } from '@/utils/adminMenuOrder';
 import SystemFooter from '@/components/ui/SystemFooter';
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
+import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 
 const defaultNavigation = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -34,7 +35,7 @@ const defaultNavigation = [
     { name: 'Companies', href: '/admin/companies', icon: Building2 },
     { name: 'Parts Catalog', href: '/admin/parts', icon: Package },
     { name: 'Forms', href: '/admin/forms', icon: FileText },
-    { name: 'Help / Guide', href: '/admin/help', icon: BookOpen },
+    { name: 'Technician Guide', href: '/admin/help', icon: TechnicianGuideIcon },
     { name: 'Trash', href: '/admin/trash', icon: Trash2 },
     { name: 'Storage', href: '/admin/storage', icon: HardDrive },
     { name: 'Settings', href: '/admin/settings', icon: Settings },
@@ -292,6 +293,7 @@ export default function AdminLayout() {
                 Prime Line Coffee Service
               </h1>
             </div>
+            <PlatformHelpButton/>
           </div>
         </header>
 

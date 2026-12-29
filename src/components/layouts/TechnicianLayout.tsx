@@ -1,10 +1,12 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { Home, ClipboardList, LogOut, Users, ArrowLeft, BookOpen } from 'lucide-react';
+import { Home, ClipboardList, LogOut, Users, ArrowLeft } from 'lucide-react';
 import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { useTranslation } from 'react-i18next';
 import SystemFooter from '@/components/ui/SystemFooter';
+import PlatformHelpButton from '@/components/ui/PlatformHelpButton';
+import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 
 export default function TechnicianLayout() {
   const navigate = useNavigate();
@@ -27,7 +29,7 @@ export default function TechnicianLayout() {
     { name: t('nav.home'), label: 'Home', href: '/technician', icon: Home, end: true },
     { name: t('nav.history'), label: 'History', href: '/technician/history', icon: ClipboardList, end: false },
     { name: t('nav.staff'), label: 'Staff', href: '/technician/staff', icon: Users, end: false },
-    { name: 'Help / Guide', label: 'Help', href: '/technician/help', icon: BookOpen, end: false },
+    { name: 'Technician Guide', label: 'Guide', href: '/technician/help', icon: TechnicianGuideIcon, end: false },
   ];
 
   return (
@@ -85,6 +87,7 @@ export default function TechnicianLayout() {
                 }
               </p>
             </div>
+            <PlatformHelpButton/>
           </div>
         </div>
       </header>
