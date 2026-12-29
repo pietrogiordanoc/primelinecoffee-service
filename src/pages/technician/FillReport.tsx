@@ -1,3 +1,4 @@
+import { restoreReportSignature, persistReportSignature } from '@/utils/reportSignature';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
@@ -290,9 +291,7 @@ export default function FillReport() {
       }
 
       // Load signature if exists
-      if (report.signature_url) {
-        setCustomerSignature(report.signature_url);
-      }
+      setCustomerSignature(restoreReportSignature(report.signature_url, formData.customerSignature));
 
       // Load photos/videos
       const { data: photos, error: photosError } = await supabase
@@ -801,39 +800,16 @@ export default function FillReport() {
       const technicianId = techData?.id || null;
       const isAdminMode = userProfile?.role === 'admin' || userProfile?.role === 'super_admin';
 
-      // Upload customer signature to storage
-      let signatureUrl = '';
-      if (customerSignature) {
-        try {
-          // Convert base64 to blob
-          const base64Response = await fetch(customerSignature);
-          const blob = await base64Response.blob();
-          
-          const timestamp = Date.now();
-          const userId = userProfile?.id || 'unknown';
-          const signatureFileName = `signature_${timestamp}_${userId}.png`;
-          const signaturePath = `signatures/${signatureFileName}`;
-
-          const { data: uploadData, error: uploadError } = await supabase.storage
-            .from('service-reports')
-            .upload(signaturePath, blob, {
-              contentType: 'image/png',
-              cacheControl: '3600',
-              upsert: false,
-            });
-
-          if (uploadError) {
-            console.error('Error uploading signature:', uploadError);
-          } else if (uploadData) {
-            const { data: urlData } = supabase.storage
-              .from('service-reports')
-              .getPublicUrl(signaturePath);
-            signatureUrl = urlData.publicUrl;
-          }
-        } catch (error) {
-          console.error('Error processing signature:', error);
-        }
-      }
+      const signatureUrl = await persistReportSignature(customerSignature, isDraft, async (signature) => {
+        const response = await fetch(signature);
+        const blob = await response.blob();
+        const signaturePath = `signatures/signature_${Date.now()}_${userProfile?.id || 'unknown'}.png`;
+        const { error: uploadError } = await supabase.storage.from('service-reports')
+          .upload(signaturePath, blob, { contentType: 'image/png', cacheControl: '3600', upsert: false });
+        if (uploadError) throw new Error('Could not upload the signature. Please try again; your signature is still here.');
+        const { data } = supabase.storage.from('service-reports').getPublicUrl(signaturePath);
+        return data.publicUrl;
+      });
 
       // Create or update service report
       let reportId: string;

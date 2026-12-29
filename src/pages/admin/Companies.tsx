@@ -4,7 +4,9 @@ import { companyAuthHeaders } from '@/utils/companyAuth';
 import CompanyInformationBadge from '@/components/ui/CompanyInformationBadge';
 import { missingCompanyInformation } from '@/utils/companyCompleteness';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import ListPagination from '@/components/ui/ListPagination';
+import { clampPage } from '@/utils/pagination';
 import { supabase } from '@/lib/supabase';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -37,6 +39,7 @@ export default function CompaniesPage() {
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
+  const listTop = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadCompanies();
@@ -73,10 +76,19 @@ export default function CompaniesPage() {
     })).filter(group=>matchesCompany(group.parent)||group.branches.some(matchesCompany));
 
   // Pagination
-  const totalPages = Math.ceil(customerGroups.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
+  const activePage = clampPage(currentPage, customerGroups.length, itemsPerPage);
+  const startIndex = (activePage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const paginatedCustomerGroups = customerGroups.slice(startIndex, endIndex);
+  const filteredCompanyCount = customerGroups.reduce((count, group) => count + 1 + group.branches.length, 0);
+  const hasBranches = filteredCompanyCount !== customerGroups.length;
+  useEffect(() => { if (activePage !== currentPage) setCurrentPage(activePage); }, [activePage, currentPage]);
+  const pagination = (position: 'top' | 'bottom') => (
+    <ListPagination position={position} page={activePage} pageSize={itemsPerPage} total={customerGroups.length}
+      itemLabel={hasBranches ? 'company groups' : 'companies'} detail={hasBranches ? `${filteredCompanyCount} companies and locations in results` : undefined}
+      onPageChange={page => { setCurrentPage(page); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }}
+      onPageSizeChange={size => { setItemsPerPage(size); setCurrentPage(1); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }} />
+  );
 
   // Reset to page 1 when sorting changes
   useEffect(() => {
@@ -139,7 +151,7 @@ export default function CompaniesPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Companies</h1>
@@ -186,27 +198,13 @@ export default function CompaniesPage() {
           Contact
           {sortField === 'contact_name' && <ArrowUpDown className="w-3 h-3" />}
         </button>
-        <div className="ml-auto flex items-center gap-1.5">
-          <select
-            value={itemsPerPage}
-            onChange={(e) => {
-              setItemsPerPage(Number(e.target.value));
-              setCurrentPage(1);
-            }}
-            className="px-1.5 py-1 border border-gray-300 rounded bg-white text-xs"
-          >
-            <option value={25}>25</option>
-            <option value={50}>50</option>
-          </select>
-          <span className="text-gray-500">
-            {customerGroups.reduce((count,group)=>count+1+group.branches.length,0)} shown · {sortedCompanies.length} total
-          </span>
-        </div>
       </div>
 
+      <div ref={listTop} className="scroll-mt-4">
       {/* Companies Table - Desktop */}
       {customerGroups.length > 0 ? (
         <Card>
+          {pagination('top')}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full min-w-[900px]">
               <thead className="bg-gray-50 border-b border-gray-200">
@@ -484,34 +482,13 @@ export default function CompaniesPage() {
             })}
           </div>
 
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="mt-3 flex items-center justify-between px-2 md:px-0">
-              <button
-                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                disabled={currentPage === 1}
-                className="flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 rounded bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Prev
-              </button>
-              <span className="text-xs text-gray-600">
-                Page {currentPage} of {totalPages}
-              </span>
-              <button
-                onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                disabled={currentPage === totalPages}
-                className="flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 rounded bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Next
-              </button>
-            </div>
-          )}
+          {pagination('bottom')}
         </Card>
       ) : (
         <Card>
           <div className="p-8 md:p-12 text-center">
             <Building2 className="w-12 h-12 mx-auto text-gray-400 mb-4" />
-            <p className="text-gray-500 mb-4">{companies.length?'No matching companies':'No companies registered'}</p>
+            <p className="text-gray-500 mb-4">{companies.length?'No matching companies (0 results)':'No companies registered'}</p>
             <Button onClick={() => setIsModalOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Add First Company
@@ -519,6 +496,8 @@ export default function CompaniesPage() {
           </div>
         </Card>
       )}
+
+      </div>
 
       <CompanyImportModal isOpen={importOpen} onClose={()=>setImportOpen(false)} onSuccess={loadCompanies}/>
       {/* Add/Edit Modal */}

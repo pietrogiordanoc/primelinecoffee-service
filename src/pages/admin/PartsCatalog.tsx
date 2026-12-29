@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Plus, Upload, Pencil, Archive, RotateCcw, Package, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search, Plus, Upload, Pencil, Archive, RotateCcw, Package } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import ListPagination from '@/components/ui/ListPagination';
+import { clampPage } from '@/utils/pagination';
 import { normalizeSearch, parsePartsRows, type CatalogPart, type ImportPart } from '@/utils/partsCatalog';
 import * as XLSX from 'xlsx';
 
-const PAGE_SIZE = 25;
 export default function PartsCatalogPage() {
   const { confirm, alert } = useConfirm();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('active');
   const [sort, setSort] = useState('code');
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const listTop = useRef<HTMLDivElement>(null);
   const [revision, setRevision] = useState(0);
   const [parts, setParts] = useState<CatalogPart[]>([]);
   const [count, setCount] = useState(0);
@@ -30,23 +33,32 @@ export default function PartsCatalogPage() {
     setError('');
     const timer = setTimeout(async () => {
       try {
-        let request = supabase.from('service_parts_catalog').select('id,code,description,is_active', { count: 'exact' });
-        if (status !== 'all') request = request.eq('is_active', status === 'active');
-        const search = normalizeSearch(query);
-        if (search) request = request.ilike('search_text', `%${search}%`);
-        const { data, count: total, error } = await request.order(sort).order('id').range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+        const request = () => {
+          let result = supabase.from('service_parts_catalog').select('id,code,description,is_active', { count: 'exact' });
+          if (status !== 'all') result = result.eq('is_active', status === 'active');
+          const search = normalizeSearch(query);
+          if (search) result = result.ilike('search_text', `%${search}%`);
+          return result.order(sort).order('id');
+        };
+        let response = await request().range((page - 1) * pageSize, page * pageSize - 1);
+        // When an archive removes a last page, obtain the count then clamp.
+        if (page > 1 && (response.status === 416 || response.error?.code === 'PGRST103')) {
+          response = await request().range(0, pageSize - 1);
+        }
+        const { data, count: total, error } = response;
         if (error) throw error;
         if (!cancelled) {
           setParts(data || []);
           setCount(total || 0);
-          if (page > 0 && page * PAGE_SIZE >= (total || 0)) setPage(Math.max(0, Math.ceil((total || 0) / PAGE_SIZE) - 1));
+          const validPage = clampPage(page, total || 0, pageSize);
+          if (validPage !== page) setPage(validPage);
         }
       } catch {
         if (!cancelled) { setParts([]); setCount(0); setError('Could not load the catalog. Please reload and try again.'); }
       } finally { if (!cancelled) setLoading(false); }
     }, 180);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [query, status, sort, page, revision]);
+  }, [query, status, sort, page, pageSize, revision]);
 
   async function savePart(e: React.FormEvent) {
     e.preventDefault();
@@ -94,11 +106,16 @@ export default function PartsCatalogPage() {
       const { data, error } = await supabase.from('service_parts_catalog').upsert(importRows, { onConflict: 'normalized_code', ignoreDuplicates: true }).select('id');
       if (error) throw error;
       await alert(`Added ${data?.length || 0} parts. Skipped ${importRows.length - (data?.length || 0)} existing codes.`, 'Import complete');
-      setImportRows(null); setPage(0); setRevision(value => value + 1);
+      setImportRows(null); setPage(1); setRevision(value => value + 1);
     } catch (e: any) { await alert(e.message || 'Import failed.', 'Import'); }
     finally { setBusy(false); }
   }
 
+  const pagination = (position: 'top' | 'bottom') => (
+    <ListPagination position={position} page={page} pageSize={pageSize} total={count} itemLabel="parts" loading={loading}
+      onPageChange={next => { setPage(next); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }}
+      onPageSizeChange={size => { setPageSize(size); setPage(1); if (position === 'bottom') listTop.current?.scrollIntoView({ block: 'start' }); }} />
+  );
   return <div className="space-y-4">
     <div className="flex items-start justify-between flex-wrap gap-3">
       <div><h1 className="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2"><Package className="text-primary-600" size={24}/> Parts Catalog</h1>
@@ -124,17 +141,19 @@ export default function PartsCatalogPage() {
     </div></Card>}
     <Card>
       <div className="grid md:grid-cols-[1fr_auto_auto] gap-3 mb-4">
-        <label className="flex items-center border rounded-lg px-3 gap-2"><Search size={17} className="text-gray-500" /><input aria-label="Search parts catalog" className="w-full outline-none py-2 text-sm" placeholder="Search code or description" value={query} onChange={e => {setQuery(e.target.value); setPage(0);}} /></label>
-        <select aria-label="Part status" value={status} onChange={e => {setStatus(e.target.value);setPage(0);}} className="border rounded-lg px-3 py-2 text-sm"><option value="active">Active</option><option value="inactive">Archived</option><option value="all">All parts</option></select>
-        <select aria-label="Sort parts" value={sort} onChange={e => {setSort(e.target.value);setPage(0);}} className="border rounded-lg px-3 py-2 text-sm"><option value="code">Sort by code</option><option value="description">Sort by description</option></select>
+        <label className="flex items-center border rounded-lg px-3 gap-2"><Search size={17} className="text-gray-500" /><input aria-label="Search parts catalog" className="w-full outline-none py-2 text-sm" placeholder="Search code or description" value={query} onChange={e => {setQuery(e.target.value); setPage(1);}} /></label>
+        <select aria-label="Part status" value={status} onChange={e => {setStatus(e.target.value);setPage(1);}} className="border rounded-lg px-3 py-2 text-sm"><option value="active">Active</option><option value="inactive">Archived</option><option value="all">All parts</option></select>
+        <select aria-label="Sort parts" value={sort} onChange={e => {setSort(e.target.value);setPage(1);}} className="border rounded-lg px-3 py-2 text-sm"><option value="code">Sort by code</option><option value="description">Sort by description</option></select>
       </div>
+      <div ref={listTop} className="scroll-mt-4" />
+      {pagination('top')}
       {error ? <p role="alert" className="text-sm text-red-600 py-4">{error}</p> : loading ? <p className="text-sm text-gray-500 py-4">Loading parts…</p> : parts.length === 0 ? <p className="text-sm text-gray-500 py-4">No parts found.</p> :
         <ul className="divide-y border border-gray-200 rounded-lg">{parts.map(part => <li className="flex gap-3 items-center p-3" key={part.id}>
           <div className="flex-1 min-w-0"><span className="text-sm font-semibold text-primary-700">{part.code}</span>{!part.is_active && <span className="ml-2 text-xs bg-gray-100 text-gray-600 rounded px-1.5">Archived</span>}<p className="text-sm text-gray-700 break-words">{part.description}</p></div>
           <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => setEditing({id:part.id, code:part.code,description:part.description})} disabled={busy} title="Edit part" aria-label={`Edit ${part.code}`}><Pencil size={16}/></Button>
           <Button variant="ghost" size="sm" onClick={() => void toggleActive(part)} disabled={busy} title={part.is_active ? 'Archive part' : 'Reactivate part'} aria-label={`${part.is_active?'Archive':'Reactivate'} ${part.code}`}>{part.is_active?<Archive size={16}/>:<RotateCcw size={16}/>}</Button></div>
         </li>)}</ul>}
-      <div className="flex justify-between items-center mt-4 text-xs text-gray-600"><span>{count} parts</span><div className="flex gap-2 items-center"><Button size="sm" variant="ghost" aria-label="Previous page" disabled={page===0||loading} onClick={()=>setPage(value=>value-1)}><ChevronLeft size={18}/></Button><span>Page {page+1} of {Math.max(1,Math.ceil(count/PAGE_SIZE))}</span><Button size="sm" variant="ghost" aria-label="Next page" disabled={(page+1)*PAGE_SIZE>=count||loading} onClick={()=>setPage(value=>value+1)}><ChevronRight size={18}/></Button></div></div>
+      {pagination('bottom')}
     </Card>
   </div>;
 }
