@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, ClipboardPaste } from 'lucide-react';
-import { parsePastedEmailCode } from '@/utils/emailCodeInput';
+import { Eye, EyeOff } from 'lucide-react';
 import { loginSchema, type LoginInput } from '@/utils/validationSchemas';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
@@ -21,18 +20,6 @@ export default function Login() {
   const [codeRequested,setCodeRequested]=useState(false);
   const [codeError,setCodeError]=useState('');
   const [codeLoading,setCodeLoading]=useState(false);
-  const codeInputRef=useRef<HTMLInputElement>(null);
-  const [pasteHint,setPasteHint]=useState('');
-  useEffect(()=>{ if(mode==='code' && codeRequested) codeInputRef.current?.focus(); },[mode,codeRequested]);
-  const applyPastedCode=(text:string)=>{
-    const parsed=parsePastedEmailCode(text);
-    if(parsed){setCode(parsed);setCodeError('');setPasteHint('');codeInputRef.current?.focus();}
-    else setPasteHint('Copy the six-digit code from your email and try again.');
-  };
-  async function pasteCode(){
-    try{if(!navigator.clipboard?.readText)throw new Error('Clipboard unavailable');applyPastedCode(await navigator.clipboard.readText());}
-    catch{codeInputRef.current?.focus();setPasteHint('Press and hold the code field, then tap Paste.');}
-  }
   const [recoveryEmail,setRecoveryEmail]=useState('');
   const [recoveryMessage,setRecoveryMessage]=useState('');
   const [recoveryError,setRecoveryError]=useState('');
@@ -90,7 +77,7 @@ export default function Login() {
 
   async function requestCode(event?:React.FormEvent){
     event?.preventDefault();if(codeLoading)return;
-    setCodeLoading(true);setCodeError('');setCode('');setPasteHint('');
+    setCodeLoading(true);setCodeError('');setCode('');
     try{
       const response=await fetch('/.netlify/functions/password-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_request',email:codeEmail.trim()})});
       if(!response.ok)throw new Error('Unable to request a code.');
@@ -167,10 +154,8 @@ export default function Login() {
             {codeRequested?<>
               <p className="text-center text-sm text-gray-700 break-all">{codeEmail}</p>
               <label htmlFor="login-code" className="block text-sm font-medium text-gray-700">6-digit code
-                <input ref={codeInputRef} id="login-code" name="one-time-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onPaste={event=>{event.preventDefault();applyPastedCode(event.clipboardData.getData('text'));}} onChange={event=>{setCode(event.target.value.replace(/\D/g,'').slice(0,6));setPasteHint('');}} className="mt-2 w-full px-4 py-3 text-center tracking-[0.5em] text-2xl font-semibold border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="000000" />
+                <input id="login-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))} className="mt-2 w-full px-4 py-3 text-center tracking-[0.5em] text-2xl font-semibold border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="000000" />
               </label>
-              <div className="flex justify-end"><button type="button" disabled={codeLoading} onClick={()=>void pasteCode()} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-primary-700 bg-primary-50 rounded-lg hover:bg-primary-100"><ClipboardPaste className="h-4 w-4" aria-hidden="true"/>Paste code</button></div>
-              {pasteHint&&<p role="status" className="text-xs text-gray-600">{pasteHint}</p>}
               <button type="submit" disabled={codeLoading||code.length!==6} className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition disabled:opacity-50">{codeLoading?'Please wait…':'Sign In'}</button>
               <div className="flex items-center justify-between gap-3 text-sm">
                 <button type="button" disabled={codeLoading} onClick={()=>void requestCode()} className="text-primary-700 hover:underline font-medium disabled:opacity-50">Send a new code</button>
