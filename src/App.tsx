@@ -196,7 +196,7 @@ function App() {
           <Route path="access-log" element={<AdminAccessLog />} />
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="parts" element={<PartsCatalogPage />} />
-          <Route path="forms" element={<FormReference />} />
+          <Route path="forms" element={<ProtectedRoute allowedRoles={['super_admin']}><FormReference /></ProtectedRoute>} />
           <Route path="help" element={<AdminHelp />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="reports/:reportId" element={<ViewReport />} />

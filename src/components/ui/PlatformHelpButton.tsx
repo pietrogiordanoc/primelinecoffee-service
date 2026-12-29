@@ -5,6 +5,7 @@ import {createPortal} from 'react-dom';
 import {platformHelpContext} from '@/utils/platformHelpContext';
 import {useAuthStore} from '@/stores/authStore';
 import Modal from './Modal';
+import {adminViewRole} from '@/utils/adminView';
 
 type Topic={id:string;title:string;description:string;steps:string[];audience?:'service'|'admin'|'super'|'audit'};
 const topics:Topic[]=[
@@ -17,9 +18,9 @@ const topics:Topic[]=[
  {id:'guide',title:'Technician Guide',audience:'service',description:'Find operational knowledge and equipment instructions.',steps:['Open Technician Guide from the menu (Guide on mobile). Search the published articles.','Administrators use Add article or the pencil to create and update content. Select Publish for technicians only when the information is ready.','This library is maintained by Coffee Service operations staff. Platform Help explains the software itself.']},
  {id:'coffee-staff',title:'Coffee Staff',audience:'admin',description:'Manage users, roles and review access activity.',steps:['Coffee Staff lists the registered staff and their roles. Use filters, edit and the active status as appropriate.','Authorized non-technical staff can read Access Log. It shows recorded sign-in activity and approximate connection location, not GPS tracking.','Use Technician Mode to inspect the technician interface from an administrator session without signing out. Your identity and permissions remain unchanged.']},
  {id:'access',title:'Access Log',audience:'audit',description:'Review recorded staff authentication events.',steps:['Use the event, role and date filters to locate an access event.','Device and browser are estimates; map locations are approximate and may be unavailable. A failed event may identify the targeted account, not a verified person.']},
- {id:'menu',title:'Customize the administrator menu',audience:'super',description:'Change the shared navigation order as Super Admin.',steps:['Choose Edit menu in the desktop administrator sidebar.','Drag the handles or use the up and down arrows.','Choose Save to apply the shared menu order. The first item becomes the administrator landing page at sign-in. Cancel discards your edits. Other administrators cannot change it.']},
+ {id:'menu',title:'Customize the administrator menu',audience:'super',description:'Change the shared navigation order as Super Admin.',steps:['Choose Edit menu in the desktop administrator sidebar.','Drag the handles or use the up and down arrows.','Choose Save to apply the shared menu order. The first item becomes the administrator landing page at sign-in. Cancel discards your edits. Other administrators cannot change it.','Use View as Admin to inspect the regular administrator interface. Return to Super Admin restores your original view. Your authenticated identity does not change.']},
  {id:'dashboard',title:'Dashboard',audience:'admin',description:'Overview of technical service operations.',steps:['Review the current report counts and staff activity summaries.','Use Companies to begin a report or maintain the directory.','Open Reports to inspect service reports, and Storage to review attachments. Counts reflect the reports currently recorded by the system.']},
- {id:'forms',title:'Forms',audience:'admin',description:'Review the reference for CF103 and CF105.',steps:['Open the form reference to understand each available service document.','CF103 is used for technical service reports. CF105 records quality-control checks.','To create a service, select the company in Companies and choose the form.']},
+ {id:'forms',title:'Forms',audience:'super',description:'Review the reference for CF103 and CF105.',steps:['Open the form reference to understand each available service document.','CF103 is used for technical service reports. CF105 records quality-control checks.','To create a service, select the company in Companies and choose the form.']},
  {id:'trash',title:'Trash',audience:'admin',description:'Review removed reports before recovery or permanent deletion.',steps:['Use the list to locate deleted reports.','Choose Restore to return a report to the normal list when appropriate.','Delete Forever is irreversible. Confirm only after verifying that the record is no longer needed.']},
  {id:'storage',title:'Storage',audience:'admin',description:'Monitor report attachments and storage usage.',steps:['Review Report Attachment Storage and Storage Forecast.','Storage by Technician summarizes linked photos and videos.','Use System Settings to review storage limits and media quality settings. Do not remove attachments merely to lower the count without checking whether they are needed.']},
  {id:'settings',title:'System Settings',audience:'admin',description:'Configure application, notification and storage behavior.',steps:['Review Email Notifications and the sender information. Notification settings determine which recipients receive report and company alerts.','Use Company Information and Report Settings to maintain the application defaults.','Staff Access and Storage Settings control available functions and attachment limits. Save changes deliberately; these settings affect other staff.']},
@@ -33,7 +34,7 @@ const applies=(t:Topic,role?:string)=>!t.audience||
  (t.audience==='super'&&role==='super_admin')||
  (t.audience==='audit'&&['sales_representative','admin','super_admin'].includes(role||''));
 export default function PlatformHelpButton(){
- const role=useAuthStore(s=>s.userProfile?.role);
+ const role=useAuthStore(s=>adminViewRole(s.userProfile?.role,s.viewAsAdmin));
  const {pathname}=useLocation();
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[selected,setSelected]=useState('');
  const contextual=topics.find(topic=>topic.id===platformHelpContext(pathname)&&applies(topic,role));
@@ -63,12 +64,12 @@ export default function PlatformHelpButton(){
      </nav>
     </aside>
     <section className="min-w-0 lg:pl-5 lg:border-l border-gray-200" aria-label="Selected help topic">
-     {active?<div className="space-y-4">
+     {active?<div className="space-y-4 rounded-lg border border-amber-200 bg-[#fffbe3] p-4 sm:p-5">
       {active.id===contextual?.id&&<span className="inline-flex items-center bg-blue-50 text-blue-800 rounded-full px-2.5 py-1 text-xs font-medium">Help for this screen</span>}
       <h3 className="text-xl font-semibold text-gray-900">{active.title}</h3>
       <p className="text-sm text-gray-600">{active.description}</p>
       <ol className="list-decimal pl-5 space-y-3 text-sm text-gray-700 leading-relaxed">{active.steps.map(step=><li key={step}>{step}</li>)}</ol>
-      <p className="border-t border-gray-200 pt-3 text-xs text-gray-500">Platform Help explains VFS Ops. For coffee equipment and operational procedures, see Technician Guide.</p>
+      <p className="border-t border-amber-200 pt-3 text-xs text-gray-600">Platform Help explains VFS Ops. For coffee equipment and operational procedures, see Technician Guide.</p>
      </div>:<p className="text-sm text-gray-500">No matching topics.</p>}
     </section>
    </div>

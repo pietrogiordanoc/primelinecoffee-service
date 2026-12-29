@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeMenuOrder,moveMenuItem,adminMenuDestination} from '../src/utils/adminMenuOrder.ts';
+import {normalizeMenuOrder,moveMenuItem,adminMenuDestination,visibleAdminMenu} from '../src/utils/adminMenuOrder.ts';
 const entries=[{href:'/admin'},{href:'/admin/companies'},{href:'/admin/help'}];
 test('menu order preserves all authorized entries; ignores unknown/duplicate paths and appends new items',()=>{
  assert.deepEqual(normalizeMenuOrder(entries,['/admin/help','/unknown','/admin/help','/admin']),[entries[2],entries[0],entries[1]]);
@@ -18,4 +18,12 @@ test('saved first menu item determines landing without changing Dashboard key',(
  assert.equal(adminMenuDestination(normalizeMenuOrder(items,[])[0].href),'/admin/dashboard');
  assert.equal(adminMenuDestination(normalizeMenuOrder(items,['/not-a-route','/technician'])[0].href),'/technician');
  assert.equal(adminMenuDestination('/admin'),'/admin/dashboard');
+});
+
+test('Form Reference only appears for Super Admin and never becomes the landing page for Admin',()=>{
+ const items=[{href:'/admin'},{href:'/admin/companies'},{href:'/admin/forms'}];
+ const ordered=normalizeMenuOrder(items,['/admin/forms','/admin/companies']);
+ assert.equal(visibleAdminMenu(ordered,'super_admin')[0].href,'/admin/forms');
+ assert.equal(visibleAdminMenu(ordered,'admin')[0].href,'/admin/companies');
+ assert.ok(!visibleAdminMenu(ordered,'admin').some(item=>item.href==='/admin/forms'));
 });

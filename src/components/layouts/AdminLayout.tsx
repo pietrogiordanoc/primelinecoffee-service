@@ -15,13 +15,14 @@ import {
   X,
   Wrench,
   ShieldCheck,
-  GripVertical, ArrowUp, ArrowDown, SlidersHorizontal, Check,
+  GripVertical, ArrowUp, ArrowDown, SlidersHorizontal, Check, Eye,
 } from 'lucide-react';
 import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { supabase } from '@/lib/supabase';
-import { normalizeMenuOrder, moveMenuItem, adminMenuDestination } from '@/utils/adminMenuOrder';
+import { normalizeMenuOrder, moveMenuItem, adminMenuDestination, visibleAdminMenu } from '@/utils/adminMenuOrder';
+import {adminViewRole} from '@/utils/adminView';
 import ConnectionState from '@/components/ui/ConnectionState';
 import { withConnectionTimeout } from '@/utils/connectionTimeout';
 import SystemFooter from '@/components/ui/SystemFooter';
@@ -45,7 +46,9 @@ const defaultNavigation = [
 export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userProfile, logout } = useAuthStore();
+  const { userProfile, logout, viewAsAdmin, setViewAsAdmin } = useAuthStore();
+  const viewRole=adminViewRole(userProfile?.role,viewAsAdmin);
+  const canPreviewAdmin=userProfile?.role==='super_admin'&&userProfile.is_active===true;
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -63,8 +66,8 @@ export default function AdminLayout() {
   const isLanding=location.pathname.replace(/\/+$/,'')==='/admin';
   const [menuError,setMenuError]=useState('');
   const dragItem=useRef<string|null>(null);
-  const canEditMenu=userProfile?.role==='super_admin';
-  const navigation=normalizeMenuOrder(defaultNavigation,savedOrder);
+  const canEditMenu=viewRole==='super_admin';
+  const navigation=visibleAdminMenu(normalizeMenuOrder(defaultNavigation,savedOrder),viewRole);
   const editingNavigation=draftOrder?normalizeMenuOrder(defaultNavigation,draftOrder):navigation;
   useEffect(()=>{
     let cancelled=false;
@@ -138,7 +141,7 @@ export default function AdminLayout() {
                     {userProfile?.full_name}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {userProfile?.role === 'super_admin' ? 'Super Admin' : 'Admin'}
+                    {viewRole === 'super_admin' ? 'Super Admin' : 'Admin'}
                   </p>
                 </div>
               </div>
@@ -152,6 +155,7 @@ export default function AdminLayout() {
             </div>
           </div>
 
+          {canPreviewAdmin&&!viewAsAdmin&&<button type="button" disabled={!!draftOrder||savingOrder} onClick={()=>{setViewAsAdmin(true);setSidebarOpen(false)}} className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40"><Eye className="w-4 h-4"/> View as Admin</button>}
           {/* Navigation grid */}
           <div className="px-4 py-6">
             <div className="grid grid-cols-3 gap-4">
@@ -262,10 +266,11 @@ export default function AdminLayout() {
                   {userProfile?.full_name}
                 </p>
                 <p className="text-xs text-gray-500 truncate">
-                  {userProfile?.role === 'super_admin' ? 'Super Admin' : 'Admin'}
+                  {viewRole === 'super_admin' ? 'Super Admin' : 'Admin'}
                 </p>
               </div>
             </div>
+            {canPreviewAdmin&&!viewAsAdmin&&<button type="button" disabled={!!draftOrder||savingOrder} onClick={()=>setViewAsAdmin(true)} className="mb-1 flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg disabled:opacity-40"><Eye className="w-4 h-4 mr-3"/> View as Admin</button>}
             <button
               onClick={handleLogout}
               className="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition"
@@ -304,6 +309,7 @@ export default function AdminLayout() {
           </div>
         </header>
 
+        {canPreviewAdmin&&viewAsAdmin&&<div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-900"><span><strong>Viewing as Admin</strong> · Your Super Admin session remains active.</span><button type="button" onClick={()=>setViewAsAdmin(false)} className="rounded-md border border-amber-300 bg-white px-3 py-1 font-medium hover:bg-amber-100">Return to Super Admin</button></div>}
         {/* Page content */}
         <main className="flex-1 p-3 md:p-6">
           {isLanding ? (menuResolvedFor===menuIdentity ? <Navigate to={adminMenuDestination(navigation[0]?.href??'/admin')} replace /> : <ConnectionState onRetry={()=>window.location.reload()} />) : <Outlet />}

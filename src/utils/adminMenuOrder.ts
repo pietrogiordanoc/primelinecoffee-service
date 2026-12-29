@@ -19,3 +19,8 @@ export function moveMenuItem(order:readonly string[],from:string,to:string):stri
 export function adminMenuDestination(href:string):string {
  return href==='/admin'?'/admin/dashboard':href;
 }
+
+/** Form Reference is administrative documentation, not the operational report forms. */
+export function visibleAdminMenu<T extends {href:string}>(items:readonly T[],role:string|undefined):T[]{
+ return items.filter(item=>item.href!=='/admin/forms'||role==='super_admin');
+}

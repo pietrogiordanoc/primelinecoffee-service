@@ -4,12 +4,14 @@ import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { useTranslation } from 'react-i18next';
+import {adminViewRole} from '@/utils/adminView';
 import SystemFooter from '@/components/ui/SystemFooter';
 import TechnicianGuideIcon from '@/components/ui/TechnicianGuideIcon';
 
 export default function TechnicianLayout() {
   const navigate = useNavigate();
-  const { userProfile, logout } = useAuthStore();
+  const { userProfile, logout, viewAsAdmin } = useAuthStore();
+  const viewRole=adminViewRole(userProfile?.role,viewAsAdmin);
   const { t } = useTranslation();
 
   const isAdminMode = userProfile?.role === 'admin' || userProfile?.role === 'super_admin';
@@ -40,7 +42,7 @@ export default function TechnicianLayout() {
             <div className="flex items-center gap-1.5 md:gap-2 min-w-0 flex-1">
               <Users className="w-3.5 h-3.5 md:w-4 md:h-4 flex-shrink-0" />
               <span className="text-[10px] md:text-xs font-medium truncate">
-                <span className="hidden md:inline">Technician Mode - Viewing as {userProfile?.full_name} ({userProfile?.role === 'super_admin' ? 'Super Admin' : 'Manager'})</span>
+                <span className="hidden md:inline">Technician Mode - Viewing as {userProfile?.full_name} ({viewRole === 'super_admin' ? 'Super Admin' : 'Admin'})</span>
                 <span className="md:hidden">Tech Mode - {userProfile?.full_name?.split(' ')[0]}</span>
               </span>
             </div>
@@ -81,7 +83,7 @@ export default function TechnicianLayout() {
               <p className="text-xs font-medium text-gray-900 leading-tight text-right">{userProfile?.full_name}</p>
               <p className="text-xs text-gray-500 leading-tight text-right">
                 {isAdminMode 
-                  ? userProfile?.role === 'super_admin' ? 'Super Admin' : 'Manager'
+                  ? viewRole === 'super_admin' ? 'Super Admin' : 'Admin'
                   : 'Technician'
                 }
               </p>
