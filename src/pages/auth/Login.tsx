@@ -6,6 +6,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { loginSchema, type LoginInput } from '@/utils/validationSchemas';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
+import {markEmailCodeSession,clearEmailCodeSession} from '@/utils/emailCodeSession';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -13,9 +14,21 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [mode,setMode]=useState<'code'|'password'|'recovery'>('code');
+  const [codeEmail,setCodeEmail]=useState('');
+  const [code,setCode]=useState('');
+  const [codeRequested,setCodeRequested]=useState(false);
+  const [codeError,setCodeError]=useState('');
+  const [codeLoading,setCodeLoading]=useState(false);
+  const [recoveryEmail,setRecoveryEmail]=useState('');
+  const [recoveryMessage,setRecoveryMessage]=useState('');
+  const [recoveryError,setRecoveryError]=useState('');
+  const [recoveryLoading,setRecoveryLoading]=useState(false);
 
   const {
     register,
+    getValues,
+    setValue,
     handleSubmit,
     formState: { errors },
   } = useForm<LoginInput>({
@@ -27,7 +40,7 @@ export default function Login() {
       setLoading(true);
       setError(null);
 
-      // Sign in with Supabase
+      // Password fallback remains available until email delivery is verified.
       const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: data.email,
         password: data.password,
@@ -35,6 +48,7 @@ export default function Login() {
 
       if (authError) throw authError;
       if (!authData.user) throw new Error('No user data returned');
+      clearEmailCodeSession();
 
       setUser(authData.user);
 
@@ -60,6 +74,49 @@ export default function Login() {
       setLoading(false);
     }
   };
+
+  async function requestCode(event?:React.FormEvent){
+    event?.preventDefault();if(codeLoading)return;
+    setCodeLoading(true);setCodeError('');setCode('');
+    try{
+      const response=await fetch('/.netlify/functions/password-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_request',email:codeEmail.trim()})});
+      if(!response.ok)throw new Error('Unable to request a code.');
+      setCodeRequested(true);
+    }catch{setCodeError('Unable to request a code right now. Please try again.');}
+    finally{setCodeLoading(false);}
+  }
+  async function verifyCode(event:React.FormEvent){
+    event.preventDefault();if(codeLoading||!/^\d{6}$/.test(code))return;
+    setCodeLoading(true);setCodeError('');
+    try{
+      const response=await fetch('/.netlify/functions/password-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login_verify',email:codeEmail.trim(),code})});
+      const result=await response.json();
+      if(!response.ok||!result.success||!result.access_token||!result.refresh_token||!result.accountId)throw new Error('Invalid code');
+      markEmailCodeSession(result.accountId,result.access_token);
+      const {data,error:sessionError}=await supabase.auth.setSession({access_token:result.access_token,refresh_token:result.refresh_token});
+      if(sessionError||!data.user||data.user.id!==result.accountId){clearEmailCodeSession();await supabase.auth.signOut({scope:'local'});throw new Error('Unable to establish session');}
+      const {data:profile,error:profileError}=await supabase.from('users').select('*').eq('id',data.user.id).single();
+      if(profileError||!profile?.is_active){await supabase.auth.signOut({scope:'local'});throw new Error('Account unavailable');}
+      setUserProfile(profile);setUser(data.user);setCode('');
+      navigate(profile.role==='technician'?'/technician':'/admin',{replace:true});
+    }catch{setCode('');setCodeError('This code is incorrect, expired or no longer available. Request a new code.');}
+    finally{setCodeLoading(false);}
+  }
+
+  async function requestReset(event:React.FormEvent) {
+    event.preventDefault();
+    if(recoveryLoading) return;
+    setRecoveryError('');setRecoveryMessage('');setRecoveryLoading(true);
+    try {
+      const result=await fetch('/.netlify/functions/password-recovery',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'request',email:recoveryEmail.trim()})
+      });
+      if(!result.ok) throw new Error('Unable to request a reset right now.');
+      setRecoveryMessage('If an active account matches that email, a secure password reset link will be sent. Check your inbox and spam folder.');
+    }catch{setRecoveryError('Unable to request a reset right now. Please try again.');}
+    finally{setRecoveryLoading(false);}
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4">
@@ -88,8 +145,42 @@ export default function Login() {
             <p className="text-gray-600 mt-2">Technical Service Management System</p>
           </div>
 
-          {/* Login Form */}
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+          {mode==='code'? <form onSubmit={codeRequested?verifyCode:requestCode} className="space-y-5">
+            <div className="text-center">
+              <h2 className="text-lg font-semibold text-gray-900">{codeRequested?'Enter your sign-in code':'Sign in with email'}</h2>
+              <p className="mt-2 text-sm text-gray-600">{codeRequested?'If an active account matches your email, a 6-digit code has been sent. Check your inbox and spam folder.':'No password to remember. Receive a secure code by email and stay signed in for up to 24 hours.'}</p>
+            </div>
+            {codeError&&<div role="alert" className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{codeError}</div>}
+            {codeRequested?<>
+              <p className="text-center text-sm text-gray-700 break-all">{codeEmail}</p>
+              <label htmlFor="login-code" className="block text-sm font-medium text-gray-700">6-digit code
+                <input id="login-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,'').slice(0,6))} className="mt-2 w-full px-4 py-3 text-center tracking-[0.5em] text-2xl font-semibold border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="000000" />
+              </label>
+              <button type="submit" disabled={codeLoading||code.length!==6} className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition disabled:opacity-50">{codeLoading?'Please wait…':'Sign In'}</button>
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <button type="button" disabled={codeLoading} onClick={()=>void requestCode()} className="text-primary-700 hover:underline font-medium disabled:opacity-50">Send a new code</button>
+                <button type="button" disabled={codeLoading} onClick={()=>{setCodeRequested(false);setCode('');setCodeError('');}} className="text-gray-600 hover:underline">Change email</button>
+              </div>
+            </>:<>
+              <label htmlFor="code-email" className="block text-sm font-medium text-gray-700">Staff email
+                <input id="code-email" type="email" autoComplete="email" required maxLength={254} value={codeEmail} onChange={event=>setCodeEmail(event.target.value)} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="user@example.com" />
+              </label>
+              <button type="submit" disabled={codeLoading} className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition disabled:opacity-50">{codeLoading?'Sending…':'Send Sign-in Code'}</button>
+            </>}
+            <button type="button" disabled={codeLoading} onClick={()=>{setValue('email',codeEmail);setMode('password');setError(null);}} className="w-full text-gray-500 hover:text-primary-700 hover:underline text-sm font-medium">Use password instead</button>
+          </form>:mode==='recovery'? <form onSubmit={requestReset} className="space-y-5">
+            <div className="text-center">
+              <h2 className="text-lg font-semibold text-gray-900">Forgot your password?</h2>
+              <p className="mt-2 text-sm text-gray-600">Enter your staff email to receive a secure reset link.</p>
+            </div>
+            {recoveryMessage && <div role="status" className="px-4 py-3 rounded-lg bg-green-50 border border-green-200 text-green-800 text-sm">{recoveryMessage}</div>}
+            {recoveryError && <div role="alert" className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{recoveryError}</div>}
+            <label htmlFor="recovery-email" className="block text-sm font-medium text-gray-700">Email
+              <input id="recovery-email" type="email" autoComplete="email" required maxLength={254} value={recoveryEmail} onChange={event=>setRecoveryEmail(event.target.value)} className="mt-2 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent" placeholder="user@example.com" />
+            </label>
+            <button type="submit" disabled={recoveryLoading || !!recoveryMessage} className="w-full bg-primary-600 hover:bg-primary-700 text-white font-medium py-3 px-4 rounded-lg transition disabled:opacity-50">{recoveryLoading?'Sending…':'Send Reset Link'}</button>
+            <button type="button" onClick={()=>{setMode('code');setRecoveryMessage('');setRecoveryError('');}} className="w-full text-primary-700 hover:underline text-sm font-medium">Back to Sign In</button>
+          </form> : <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
                 {error}
@@ -148,13 +239,9 @@ export default function Login() {
             >
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <p className="text-sm text-gray-600">
-              Need help? Contact administrator
-            </p>
-          </div>
+            <button type="button" onClick={()=>{setRecoveryEmail(getValues('email')||'');setMode('recovery');setError(null);}} className="w-full text-primary-700 hover:underline text-sm font-medium">Forgot Password?</button>
+            <button type="button" onClick={()=>{setCodeEmail(getValues('email')||'');setMode('code');setError(null);}} className="w-full text-gray-500 hover:text-primary-700 hover:underline text-sm font-medium">Use email code</button>
+          </form>}
         </div>
 
         <div className="mt-6 text-center text-sm text-gray-500">

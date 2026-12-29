@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/lib/supabase';
+import type {Session} from '@supabase/supabase-js';
+import {getEmailCodeSessionExpiry} from '@/utils/emailCodeSession';
 import { ConfirmProvider } from '@/contexts/ConfirmContext';
 
 // Layouts
@@ -10,6 +12,7 @@ import TechnicianLayout from '@/components/layouts/TechnicianLayout';
 
 // Pages
 import Login from '@/pages/auth/Login';
+import ResetPassword from '@/pages/auth/ResetPassword';
 import Dashboard from '@/pages/admin/Dashboard';
 import TechniciansPage from '@/pages/admin/Technicians';
 import CompaniesPage from '@/pages/admin/Companies';
@@ -88,6 +91,7 @@ function RoleBasedRedirect() {
 }
 
 function App() {
+  const location=useLocation();
   const { user, loading, setUser, setLoading } = useAuthStore();
   const [showSplash, setShowSplash] = useState(() => {
     // Only show splash on first visit or after 24 hours
@@ -98,22 +102,45 @@ function App() {
   });
 
   useEffect(() => {
-    // Get session from Supabase
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
+    let timer:ReturnType<typeof setTimeout>|null=null;
+    let disposed=false;
+    const stopTimer=()=>{if(timer!==null)clearTimeout(timer);timer=null;};
+    async function expireIfNeeded(){
+      const {data:{session}}=await supabase.auth.getSession();
+      if(disposed||!session)return;
+      const expiresAt=getEmailCodeSessionExpiry(session);
+      if(expiresAt!==null && expiresAt<=Date.now()){
+        useAuthStore.getState().logout();
+        await supabase.auth.signOut({scope:'local'}).catch(()=>{});
+      }else observe(session);
+    }
+    function observe(session:Session|null){
+      if(disposed)return;stopTimer();
+      const expiresAt=getEmailCodeSessionExpiry(session);
+      if(session && expiresAt!==null && expiresAt<=Date.now()){
+        useAuthStore.getState().logout();
+        // Defer auth methods until outside Supabase's auth event callback.
+        timer=setTimeout(()=>{void expireIfNeeded();},0);
+        return;
+      }
+      const store=useAuthStore.getState();
+      if(!session)store.logout();
+      else{
+        if(store.userProfile && store.userProfile.id!==session.user.id)store.setUserProfile(null);
+        setUser(session.user);
+        if(expiresAt!==null)timer=setTimeout(()=>{void expireIfNeeded();},Math.max(0,expiresAt-Date.now()));
+      }
+    }
+    supabase.auth.getSession().then(({data:{session}})=>{observe(session);if(!disposed)setLoading(false);});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>observe(session));
+    const onVisible=()=>{if(document.visibilityState==='visible')void expireIfNeeded();};
+    const onStorage=(event:StorageEvent)=>{if(event.key==='coffee-email-code-session')void expireIfNeeded();};
+    document.addEventListener('visibilitychange',onVisible);window.addEventListener('storage',onStorage);
+    return ()=>{disposed=true;stopTimer();subscription.unsubscribe();document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('storage',onStorage);};
+  }, [setUser,setLoading]);
 
-    // Listen for auth changes
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
-
-    return () => subscription.unsubscribe();
-  }, [setUser, setLoading]);
-
+  // The recovery route is independent of normal authentication, splash and redirects.
+  if(location.pathname==='/reset-password') return <ResetPassword />;
   // Show splash screen only on first load or after 24h
   if (showSplash) {
     return <SplashScreen 
