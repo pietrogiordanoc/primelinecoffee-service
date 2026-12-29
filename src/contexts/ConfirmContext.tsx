@@ -84,7 +84,10 @@ export function ConfirmProvider({ children }: ConfirmProviderProps) {
   };
 
   const handleCancel = () => {
-    if (!isAlert && resolver) {
+    if (isAlert && alertResolver) {
+      alertResolver();
+      setAlertResolver(null);
+    } else if (resolver) {
       resolver(false);
       setResolver(null);
     }

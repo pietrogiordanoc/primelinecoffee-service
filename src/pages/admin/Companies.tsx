@@ -7,6 +7,7 @@ import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import React, { useEffect, useRef, useState } from 'react';
 import ListPagination from '@/components/ui/ListPagination';
 import { clampPage } from '@/utils/pagination';
+import { matchesSalesperson, sourceSalespeople, exactSalesRepresentative, type SalesRepresentative } from '@/utils/companySalesFilter';
 import { supabase } from '@/lib/supabase';
 import { useCompanyStore } from '@/stores/companyStore';
 import { useConfirm } from '@/contexts/ConfirmContext';
@@ -33,6 +34,9 @@ export default function CompaniesPage() {
   const [importOpen,setImportOpen]=useState(false);
   const [search,setSearch]=useState('');
   const [statusFilter,setStatusFilter]=useState('all');
+  const [salesFilter,setSalesFilter]=useState('all');
+  const [salesReps,setSalesReps]=useState<SalesRepresentative[]>([]);
+  const [salesLinkReady,setSalesLinkReady]=useState(false);
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
   const [sortField, setSortField] = useState<SortField>('name');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
@@ -43,7 +47,17 @@ export default function CompaniesPage() {
 
   useEffect(() => {
     loadCompanies();
+    void loadSalesRepresentatives();
   }, []);
+  async function loadSalesRepresentatives() {
+    // The imported-name filter stays available without the optional linkage migration.
+    const [staff, schema] = await Promise.all([
+      supabase.from('users').select('id,full_name,email,is_active').eq('role','sales_representative').order('full_name'),
+      supabase.from('companies').select('sales_representative_id').limit(0),
+    ]);
+    if (!staff.error) setSalesReps(staff.data || []);
+    setSalesLinkReady(!staff.error && !schema.error);
+  }
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -67,12 +81,16 @@ export default function CompaniesPage() {
     return (a.branch_name || '').localeCompare(b.branch_name || '');
   });
 
-  const matchesCompany=(c:Company)=>(statusFilter==='all'||(statusFilter==='active')===!!c.is_active) && [c.name,c.city,c.address,c.customer_code,c.external_ship_to,c.source_salesperson,c.contact_name,c.contact_email,c.contact_phone,c.branch_name].some(v=>(v||'').toLowerCase().includes(search.trim().toLowerCase()));
+  const sourceOptions = sourceSalespeople(companies);
+  const linkedRep = (c: Company) => salesReps.find(rep => rep.id === c.sales_representative_id);
+  const matchesCompany=(c:Company)=>(statusFilter==='all'||(statusFilter==='active')===!!c.is_active)
+    && matchesSalesperson(c,salesFilter)
+    && [c.name,c.city,c.address,c.customer_code,c.external_ship_to,c.source_salesperson,linkedRep(c)?.full_name,c.contact_name,c.contact_email,c.contact_phone,c.branch_name].some(v=>(v||'').toLowerCase().includes(search.trim().toLowerCase()));
   const customerGroups = sortedCompanies
     .filter(company => !company.parent_company_id)
     .map(parent => ({
       parent,
-      branches: sortedCompanies.filter(company => company.parent_company_id === parent.id),
+      branches: sortedCompanies.filter(company => company.parent_company_id === parent.id && (salesFilter === 'all' || matchesCompany(company))),
     })).filter(group=>matchesCompany(group.parent)||group.branches.some(matchesCompany));
 
   // Pagination
@@ -80,8 +98,9 @@ export default function CompaniesPage() {
   const startIndex = (activePage - 1) * itemsPerPage;
   const endIndex = startIndex + itemsPerPage;
   const paginatedCustomerGroups = customerGroups.slice(startIndex, endIndex);
-  const filteredCompanyCount = customerGroups.reduce((count, group) => count + 1 + group.branches.length, 0);
-  const hasBranches = filteredCompanyCount !== customerGroups.length;
+  const displayedCompanyCount = customerGroups.reduce((count, group) => count + 1 + group.branches.length, 0);
+  const filteredCompanyCount = salesFilter === 'all' ? displayedCompanyCount : customerGroups.reduce((count,group)=>count+Number(matchesCompany(group.parent))+group.branches.length,0);
+  const hasBranches = displayedCompanyCount !== customerGroups.length || filteredCompanyCount !== customerGroups.length;
   useEffect(() => { if (activePage !== currentPage) setCurrentPage(activePage); }, [activePage, currentPage]);
   const pagination = (position: 'top' | 'bottom') => (
     <ListPagination position={position} page={activePage} pageSize={itemsPerPage} total={customerGroups.length}
@@ -93,7 +112,7 @@ export default function CompaniesPage() {
   // Reset to page 1 when sorting changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [sortField, sortDirection, search, statusFilter]);
+  }, [sortField, sortDirection, search, statusFilter, salesFilter]);
 
   async function loadCompanies() {
     try {
@@ -162,7 +181,19 @@ export default function CompaniesPage() {
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2"><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies, Ship To, salesperson…"/><select className="border rounded-lg px-3 py-2 text-sm" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Search companies" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search companies, Ship To, salesperson…"/>
+        <select aria-label="Company status" className="border rounded-lg px-3 py-2 text-sm" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+          <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+        </select>
+        <select aria-label="Sales representative" className="max-w-full border rounded-lg px-3 py-2 text-sm" value={salesFilter} onChange={e=>setSalesFilter(e.target.value)}>
+          <option value="all">All sales representatives</option>
+          <option value="no-salesperson">No salesperson</option>
+          {salesLinkReady && <option value="unlinked">Not linked to staff</option>}
+          {sourceOptions.length>0&&<optgroup label="Imported salesperson">{sourceOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>}
+          {salesLinkReady&&salesReps.length>0&&<optgroup label="Linked staff representative">{salesReps.map(rep=><option key={rep.id} value={`staff:${rep.id}`}>{rep.full_name}{!rep.is_active?' (inactive)':''}</option>)}</optgroup>}
+        </select>
+      </div>
       {/* Sort Controls & Pagination */}
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <button
@@ -282,7 +313,8 @@ export default function CompaniesPage() {
                         </div>
                         <span className="text-sm font-medium text-gray-900">
                           {parent.name}
-                          {parent.external_ship_to&&<span className="block text-xs font-normal text-gray-500">Ship To: {parent.external_ship_to}{parent.source_salesperson&&` · ${parent.source_salesperson}`}</span>}
+                          {(parent.external_ship_to||parent.source_salesperson)&&<span className="block text-xs font-normal text-gray-500">{[parent.external_ship_to&&`Ship To: ${parent.external_ship_to}`,parent.source_salesperson&&`Sales: ${parent.source_salesperson}`].filter(Boolean).join(' · ')}</span>}
+                          {parent.sales_representative_id&&<span className="block text-xs font-normal text-primary-700">Linked: {linkedRep(parent)?.full_name||'Staff unavailable'}{linkedRep(parent)?.is_active===false?' (inactive)':''}</span>}
                         </span>
                         <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
                         {branches.length > 0 && <span className="text-[10px] text-gray-500">{branches.length} {branches.length === 1 ? 'branch' : 'branches'}</span>}
@@ -345,7 +377,7 @@ export default function CompaniesPage() {
                       <td className="px-3 py-2 pl-9">
                         <span className="text-sm text-gray-700">↳ {branch.branch_name || branch.city || 'Branch'}</span>
                         <span className="ml-2 text-[10px] font-medium text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded-full">Branch</span>
-                        <div className="mt-1"><CompanyInformationBadge missing={missingCompanyInformation(branch)} /></div>
+                        <div className="mt-1"><CompanyInformationBadge missing={missingCompanyInformation(branch)} />{branch.source_salesperson&&<span className="block text-xs text-gray-500">Sales: {branch.source_salesperson}</span>}{branch.sales_representative_id&&<span className="block text-xs text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</span>}</div>
                       </td>
                       <td className="px-3 py-2"><span className="text-xs font-mono font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">{branch.customer_code}</span></td>
                       <td className="px-3 py-2 text-sm text-gray-600">{branch.city || '-'}</td>
@@ -384,6 +416,8 @@ export default function CompaniesPage() {
                         <p className="text-xs font-semibold text-gray-900 truncate leading-none">
                           {parent.name}
                         </p>
+                        {parent.source_salesperson&&<span className="block text-[11px] text-gray-500">Sales: {parent.source_salesperson}</span>}
+                        {parent.sales_representative_id&&<span className="block text-[11px] text-primary-700">Linked: {linkedRep(parent)?.full_name||'Staff unavailable'}</span>}
                         <CompanyInformationBadge missing={missingCompanyInformation(parent)} />
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className="text-xs font-mono font-semibold text-indigo-600">
@@ -451,6 +485,12 @@ export default function CompaniesPage() {
                         </div>
                       )}
 
+                      {branches.length>0&&<div className="space-y-1.5 border-t border-gray-200 pt-2">
+                        {branches.map(branch=><div key={branch.id} className="flex items-center justify-between gap-2 rounded bg-white px-2 py-1.5 text-xs">
+                          <div><p className="font-semibold">{branch.branch_name||branch.name}</p>{branch.source_salesperson&&<p className="text-gray-500">Sales: {branch.source_salesperson}</p>}{branch.sales_representative_id&&<p className="text-primary-700">Linked: {linkedRep(branch)?.full_name||'Staff unavailable'}</p>}</div>
+                          <button type="button" aria-label={`Edit ${branch.branch_name||branch.name}`} className="p-2 text-blue-600" onClick={()=>{setEditingCompany(branch);setIsModalOpen(true);}}><Edit2 className="w-4 h-4"/></button>
+                        </div>)}
+                      </div>}
                       {/* Actions */}
                       <div className="flex items-center gap-1.5 pt-1.5">
                         <button
@@ -508,6 +548,8 @@ export default function CompaniesPage() {
           setEditingCompany(null);
         }}
         company={editingCompany}
+        salesReps={salesReps}
+        salesLinkReady={salesLinkReady}
         onSuccess={loadCompanies}
       />
     </div>
@@ -518,10 +560,14 @@ interface CompanyModalProps {
   isOpen: boolean;
   onClose: () => void;
   company: Company | null;
+  salesReps: SalesRepresentative[];
+  salesLinkReady: boolean;
   onSuccess: () => void;
 }
 
-function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps) {
+function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onSuccess }: CompanyModalProps) {
+  const { confirm } = useConfirm();
+  const [selectedSalesRep,setSelectedSalesRep]=useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateCheckResult[]>([]);
@@ -545,10 +591,13 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
   const watchedName = watch('name');
   const watchedCity = watch('city');
   const watchedPhone = watch('contact_phone');
+  const exactRep = exactSalesRepresentative(watch('source_salesperson'),salesReps);
+  const selectedRep = salesReps.find(rep=>rep.id===selectedSalesRep);
 
   // Load company data when editing
   useEffect(() => {
     if (company && isOpen) {
+      setSelectedSalesRep(company.sales_representative_id||'');
       setValue('name', company.name || '');
       setValue('external_ship_to',company.external_ship_to||'');
       setValue('source_salesperson',company.source_salesperson||'');
@@ -565,6 +614,7 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
       setIsBranch(false);
       setParentCompanyId(null);
     } else if (!company && isOpen) {
+      setSelectedSalesRep('');
       reset({name:'',is_active:true,external_ship_to:'',source_salesperson:'',address:'',city:'',state:'',postal_code:'',contact_name:'',contact_email:'',contact_phone:'',notes:'',branch_name:''});
       setIsBranch(false);
       setParentCompanyId(null);
@@ -599,10 +649,18 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
       setLoading(true);
       setError(null);
 
-      const payload = company 
-        ? { ...data, id: company.id }
+      const changingRepresentative = salesLinkReady && selectedSalesRep !== (company?.sales_representative_id || '');
+      if (changingRepresentative && !await confirm({
+        title: selectedSalesRep ? 'Link sales representative?' : 'Remove sales representative link?',
+        message: selectedSalesRep ? `Link this company to ${salesReps.find(rep=>rep.id===selectedSalesRep)?.full_name || 'the selected staff member'}? The imported salesperson and existing reports will be retained.` : 'Remove this link? The imported salesperson and existing reports will be retained.',
+        confirmText: selectedSalesRep ? 'Link and save' : 'Remove and save', cancelText: 'Cancel',
+      })) return;
+      const linkFields = changingRepresentative ? {sales_representative_id:selectedSalesRep||null} : {};
+      const payload = company
+        ? { ...data, ...linkFields, id: company.id }
         : {
             ...data,
+            ...linkFields,
             is_branch: asBranch,
             parent_company_id: parentId,
             branch_name: asBranch ? data.branch_name?.trim() || null : null,
@@ -694,7 +752,22 @@ function CompanyModal({ isOpen, onClose, company, onSuccess }: CompanyModalProps
             </div>
 
             <Input {...register('external_ship_to')} label="Ship To Number"/>
-            <Input {...register('source_salesperson')} label="Source Salesperson"/>
+            <Input {...register('source_salesperson')} label="Imported salesperson" helperText="Original salesperson text; independent of a staff link."/>
+            <label className="md:col-span-2 text-sm font-medium text-gray-700">
+              Linked sales representative
+              {salesLinkReady ? <select aria-label="Linked sales representative" value={selectedSalesRep} onChange={e=>setSelectedSalesRep(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal">
+                <option value="">Not linked</option>
+                {selectedSalesRep&&!salesReps.some(rep=>rep.id===selectedSalesRep)&&<option value={selectedSalesRep} disabled>Current staff link (unavailable)</option>}
+                {salesReps.filter(rep=>rep.is_active||rep.id===selectedSalesRep).map(rep=><option key={rep.id} value={rep.id} disabled={!rep.is_active}>{rep.full_name}{rep.email?` · ${rep.email}`:''}{!rep.is_active?' (inactive)':''}</option>)}
+              </select> : <span className="mt-1 block text-xs font-normal text-gray-500">Staff linkage is not available yet. Imported salesperson remains searchable.</span>}
+              {salesLinkReady&&<span className="mt-1 block text-xs font-normal text-gray-500">Select the confirmed staff member. No automatic matching or changes to prior reports.</span>}
+            </label>
+            {salesLinkReady&&exactRep&&!selectedSalesRep&&<div className="md:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-50 px-3 py-2 text-xs">
+              <span>Exact staff name: <strong>{exactRep.full_name}</strong>{exactRep.email?` · ${exactRep.email}`:''}</span>
+              <Button type="button" size="sm" variant="secondary" onClick={()=>setSelectedSalesRep(exactRep.id)}>Select match</Button>
+            </div>}
+            {salesLinkReady&&<div className="md:col-span-2"><Input label="Staff email" value={selectedRep?.email||''} readOnly placeholder="No linked staff email" helperText="Read-only email from Staff; never inferred from the imported name."/></div>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" {...register('is_active')}/> Active company</label>
             <div />
             <Input

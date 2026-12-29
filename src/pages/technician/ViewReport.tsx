@@ -1,3 +1,4 @@
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { isManualPart, manualParts } from '@/utils/partsCatalog';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import RecordAuditHistory from '@/components/ui/RecordAuditHistory';
@@ -16,6 +17,7 @@ import { pdf } from '@react-pdf/renderer';
 import ReportPDF from '@/components/pdf/ReportPDF';
 
 export default function ViewReport() {
+  const { alert } = useConfirm();
   const { reportId } = useParams<{ reportId: string }>();
   const navigate = useNavigate();
   const { userProfile } = useAuthStore();
@@ -228,7 +230,7 @@ export default function ViewReport() {
       }).catch((notificationError) => console.warn('Comment saved, but notification failed:', notificationError));
     } catch (error) {
       console.error('Error adding comment:', error);
-      alert('Error adding comment. Please try again.');
+      void alert('Error adding comment. Please try again.', 'Error');
     } finally {
       setSubmittingComment(false);
     }
@@ -241,7 +243,7 @@ export default function ViewReport() {
       setTimeout(() => setLinkCopied(false), 2000);
     }).catch(err => {
       console.error('Error copying link:', err);
-      alert('Failed to copy link');
+      void alert('Failed to copy link.', 'Error');
     });
   }
 
@@ -382,7 +384,7 @@ export default function ViewReport() {
       console.log('PDF opened in new tab');
     } catch (error) {
       console.error('Error generating PDF:', error);
-      alert('Failed to generate PDF. Please try again.');
+      void alert('Failed to generate PDF. Please try again.', 'Error');
     } finally {
       setGeneratingPDF(false);
     }

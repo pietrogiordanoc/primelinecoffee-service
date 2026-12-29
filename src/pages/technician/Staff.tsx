@@ -1,3 +1,4 @@
+import { useConfirm } from '@/contexts/ConfirmContext';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import Card from '@/components/ui/Card';
@@ -29,6 +30,7 @@ const roleColors: Record<string, string> = {
 };
 
 export default function Staff() {
+  const { alert } = useConfirm();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -58,7 +60,7 @@ export default function Staff() {
       setStaff(userData || []);
     } catch (error: any) {
       console.error('Error loading staff:', error);
-      alert('Error al cargar el directorio de staff.');
+      void alert('Could not load the staff directory. Please try again.', 'Error');
     } finally {
       setLoading(false);
     }

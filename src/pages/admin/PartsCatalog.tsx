@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Plus, Upload, Pencil, Archive, RotateCcw, Package } from 'lucide-react';
+import { Search, Plus, Upload, Pencil, Archive, RotateCcw, Package, Copy, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import Button from '@/components/ui/Button';
@@ -23,7 +23,8 @@ export default function PartsCatalogPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<{id?: string; code: string; description: string} | null>(null);
+  const [editing, setEditing] = useState<{id?: string; copiedFrom?: string; code: string; description: string} | null>(null);
+  const editorTop = useRef<HTMLDivElement>(null);
   const [importRows, setImportRows] = useState<ImportPart[] | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -59,6 +60,31 @@ export default function PartsCatalogPage() {
     }, 180);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [query, status, sort, page, pageSize, revision]);
+
+  function openEditor(part?: CatalogPart, copy = false) {
+    setEditing(part ? copy
+      ? { copiedFrom: part.code, code: '', description: part.description }
+      : { id: part.id, code: part.code, description: part.description }
+      : { code: '', description: '' });
+    requestAnimationFrame(() => editorTop.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+  async function deletePart(part: CatalogPart) {
+    if (!await confirm({
+      title: 'Delete part permanently?',
+      message: `Delete ${part.code}? Parts used in any existing report cannot be deleted. Archive those parts instead.`,
+      confirmText: 'Delete', cancelText: 'Cancel', danger: true,
+    })) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('delete_unused_service_part', { p_part_id: part.id });
+      if (error) throw error;
+      if (data !== true) await alert('This part no longer exists. The catalog will refresh.', 'Catalog');
+      if (editing?.id === part.id) setEditing(null);
+      setRevision(value => value + 1);
+    } catch (e: any) {
+      await alert(e.code === '23503' ? 'This part is used in a report and cannot be deleted. Use Archive to hide it from new reports.' : 'Unable to delete part. Please try again or archive it instead.', 'Catalog');
+    } finally { setBusy(false); }
+  }
 
   async function savePart(e: React.FormEvent) {
     e.preventDefault();
@@ -123,11 +149,13 @@ export default function PartsCatalogPage() {
       <div className="flex gap-2">
         <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={event => void readImport(event.target.files?.[0])}/>
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={15} className="mr-1.5"/>Import</Button>
-        <Button size="sm" disabled={busy} onClick={() => setEditing({code:'',description:''})}><Plus size={16} className="mr-1.5"/>Add part</Button>
+        <Button size="sm" disabled={busy} onClick={() => openEditor()}><Plus size={16} className="mr-1.5"/>Add part</Button>
       </div>
     </div>
+    <div ref={editorTop} className="scroll-mt-4" />
     {editing && <Card><form onSubmit={savePart} className="space-y-3">
-      <h2 className="font-semibold">{editing.id ? 'Edit part' : 'Add part'}</h2>
+      <h2 className="font-semibold">{editing.id ? 'Edit part' : editing.copiedFrom ? 'Duplicate part' : 'Add part'}</h2>
+      {editing.copiedFrom && <p className="text-sm text-gray-600">Copied from {editing.copiedFrom}. Enter a new unique part code to save as a separate item.</p>}
       <div className="grid gap-3 md:grid-cols-[1fr_2fr]">
         <label className="text-sm">Part code<input required value={editing.code} onChange={e => setEditing({...editing,code:e.target.value})} className="mt-1 w-full border rounded-lg px-3 py-2"/></label>
         <label className="text-sm">Description<input required value={editing.description} onChange={e => setEditing({...editing,description:e.target.value})} className="mt-1 w-full border rounded-lg px-3 py-2"/></label>
@@ -148,10 +176,12 @@ export default function PartsCatalogPage() {
       <div ref={listTop} className="scroll-mt-4" />
       {pagination('top')}
       {error ? <p role="alert" className="text-sm text-red-600 py-4">{error}</p> : loading ? <p className="text-sm text-gray-500 py-4">Loading parts…</p> : parts.length === 0 ? <p className="text-sm text-gray-500 py-4">No parts found.</p> :
-        <ul className="divide-y border border-gray-200 rounded-lg">{parts.map(part => <li className="flex gap-3 items-center p-3" key={part.id}>
-          <div className="flex-1 min-w-0"><span className="text-sm font-semibold text-primary-700">{part.code}</span>{!part.is_active && <span className="ml-2 text-xs bg-gray-100 text-gray-600 rounded px-1.5">Archived</span>}<p className="text-sm text-gray-700 break-words">{part.description}</p></div>
-          <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => setEditing({id:part.id, code:part.code,description:part.description})} disabled={busy} title="Edit part" aria-label={`Edit ${part.code}`}><Pencil size={16}/></Button>
-          <Button variant="ghost" size="sm" onClick={() => void toggleActive(part)} disabled={busy} title={part.is_active ? 'Archive part' : 'Reactivate part'} aria-label={`${part.is_active?'Archive':'Reactivate'} ${part.code}`}>{part.is_active?<Archive size={16}/>:<RotateCcw size={16}/>}</Button></div>
+        <ul className="divide-y border border-gray-200 rounded-lg">{parts.map(part => <li className="flex flex-wrap sm:flex-nowrap gap-2 sm:gap-3 items-center p-3" key={part.id}>
+          <div className="flex-1 min-w-[10rem]"><span className="text-sm font-semibold text-primary-700">{part.code}</span>{!part.is_active && <span className="ml-2 text-xs bg-gray-100 text-gray-600 rounded px-1.5">Archived</span>}<p className="text-sm text-gray-700 break-words">{part.description}</p></div>
+          <div className="ml-auto flex gap-1"><Button variant="ghost" size="sm" onClick={() => openEditor(part)} disabled={busy} title="Edit part" aria-label={`Edit ${part.code}`}><Pencil size={16}/></Button>
+          <Button variant="ghost" size="sm" onClick={() => openEditor(part, true)} disabled={busy} title="Duplicate part" aria-label={`Duplicate ${part.code}`}><Copy size={16}/><span className="hidden lg:inline ml-1">Duplicate</span></Button>
+          <Button variant="ghost" size="sm" onClick={() => void toggleActive(part)} disabled={busy} title={part.is_active ? 'Archive part' : 'Reactivate part'} aria-label={`${part.is_active?'Archive':'Reactivate'} ${part.code}`}>{part.is_active?<Archive size={16}/>:<RotateCcw size={16}/>}</Button>
+          <Button variant="ghost" size="sm" className="text-red-600 hover:bg-red-50" onClick={() => void deletePart(part)} disabled={busy} title="Delete unused part" aria-label={`Delete ${part.code}`}><Trash2 size={16}/></Button></div>
         </li>)}</ul>}
       {pagination('bottom')}
     </Card>

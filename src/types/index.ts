@@ -32,6 +32,7 @@ export interface Technician {
 export interface Company {
   external_ship_to?: string;
   source_salesperson?: string;
+  sales_representative_id?: string | null;
   id: string;
   customer_code: string;
   name: string;
