@@ -23,6 +23,7 @@ import {useStaffProfile} from '@/hooks/useStaffProfile';
 import SplashScreen from '@/components/ui/SplashScreen';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import PWAInstallPrompt from '@/components/ui/PWAInstallPrompt';
+import SystemFooter from '@/components/ui/SystemFooter';
 
 // Load other routes on demand; keep the auth shell and Create Report entry
 // responsive even on slow mobile connections. The boundary stays inside the
@@ -155,7 +156,7 @@ function App() {
   }, [setUser,setLoading,authAttempt]);
 
   // The recovery route is independent of normal authentication, splash and redirects.
-  if(location.pathname==='/reset-password') return <ResetPassword />;
+  if(location.pathname==='/reset-password') return <><ResetPassword /><SystemFooter showContact={false}/></>;
   // Show splash screen only on first load or after 24h
   if (showSplash) {
     return <SplashScreen 
@@ -176,9 +177,9 @@ function App() {
         {/* Public Routes */}
         <Route
           path="/login"
-          element={!user ? <Login /> : <RoleBasedRedirect />}
+          element={!user ? <><Login /><SystemFooter showContact={false}/></> : <RoleBasedRedirect />}
         />
-        <Route path="/report-photos/:reportId" element={<ReportPhotos />} />
+        <Route path="/report-photos/:reportId" element={<><ReportPhotos /><SystemFooter showContact={false}/></>} />
 
         {/* Protected Admin Routes */}
         <Route

@@ -23,6 +23,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { supabase } from '@/lib/supabase';
 import { normalizeMenuOrder, moveMenuItem } from '@/utils/adminMenuOrder';
+import SystemFooter from '@/components/ui/SystemFooter';
 
 const defaultNavigation = [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
@@ -268,7 +269,7 @@ export default function AdminLayout() {
       </aside>
 
       {/* Main content */}
-      <div className="lg:pl-64">
+      <div className="lg:pl-64 min-h-screen flex flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-10 bg-white border-b border-gray-200">
           <div className="flex items-center justify-between px-4 py-3">
@@ -291,16 +292,14 @@ export default function AdminLayout() {
                 Prime Line Coffee Service
               </h1>
             </div>
-            <span className="hidden lg:block text-[10px] font-medium tracking-wide text-gray-500 text-right ml-4 whitespace-nowrap">
-              Vertical Field Service Operations Platform
-            </span>
           </div>
         </header>
 
         {/* Page content */}
-        <main className="p-3 md:p-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-6">
+        <main className="flex-1 p-3 md:p-6">
           <Outlet />
         </main>
+        <SystemFooter className="pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-3"/>
       </div>
 
       {/* Compact mobile navigation: secondary destinations remain in Menu. */}

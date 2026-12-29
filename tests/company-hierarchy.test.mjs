@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { eligibleMainCompanies, hierarchyHasChanged, hierarchyChangeError, countBranches } from '../src/utils/companyHierarchy.ts';
+const main=(id,name,extra={})=>({id,name,customer_code:id,is_active:true,is_branch:false,...extra});
+test('parent suggestions are explicit, searchable, active main records only',()=>{
+  const a=main('a','Synthetic Parent A',{city:'Doral',external_ship_to:'SHIP-1'});
+  const b=main('b','Synthetic Parent B');
+  const inactive=main('off','Inactive company',{is_active:false});
+  const branch=main('branch','Branch Company',{is_branch:true,parent_company_id:'a',branch_name:'Branch location'});
+  const all=[a,b,inactive,branch];
+  assert.deepEqual(eligibleMainCompanies(all,'a').map(c=>c.id),['b']);
+  assert.deepEqual(eligibleMainCompanies(all,'branch','doral').map(c=>c.id),['a']);
+  assert.deepEqual(eligibleMainCompanies(all,'branch','SHIP-1').map(c=>c.id),['a']);
+  assert.equal(countBranches(all,'a'),1);
+  assert.match(hierarchyChangeError(a,all,'branch','b','Name'),/Move existing branches/);
+  assert.match(hierarchyChangeError(b,all,'branch','branch','Name'),/active main company/);
+  assert.match(hierarchyChangeError(b,all,'branch','a',' '),/location name/);
+  assert.equal(hierarchyChangeError(b,all,'branch','a','Named location'),null);
+  assert.equal(hierarchyHasChanged(b,'main','',''),false);
+  assert.equal(hierarchyHasChanged(branch,'branch','a','Branch location'),false);
+  assert.equal(hierarchyHasChanged(branch,'main','',''),true);
+  assert.equal(hierarchyHasChanged(branch,'branch','b','Branch location'),true);
+});

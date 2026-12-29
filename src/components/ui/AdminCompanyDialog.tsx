@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Edit2, FilePlus, MapPin, Phone, Mail, Trash2 } from 'lucide-react';
+import { Edit2, FilePlus, MapPin, Phone, Mail, Trash2, GitBranch } from 'lucide-react';
 import type { Company, DynamicForm } from '@/types';
 import type { ActiveSalespersonName } from '@/utils/companySalesFilter';
 import { supabase } from '@/lib/supabase';
@@ -9,8 +9,8 @@ import CompanySalespersonField from './CompanySalespersonField';
 import CompanyServiceHistory from './CompanyServiceHistory';
 import ServiceFormChoices from './ServiceFormChoices';
 
-export default function AdminCompanyDialog({company,staff,mode,onClose,onReportMode,onReport,onEdit,onDelete}:{
- company:Company;staff:ActiveSalespersonName[];mode:'details'|'report';onClose:()=>void;onReportMode:()=>void;onReport:(formId:string)=>void;onEdit:()=>void;onDelete:()=>void;
+export default function AdminCompanyDialog({company,staff,mode,onClose,onReportMode,onReport,onEdit,onDelete,onHierarchy}:{
+ company:Company;staff:ActiveSalespersonName[];mode:'details'|'report';onClose:()=>void;onReportMode:()=>void;onReport:(formId:string)=>void;onEdit:()=>void;onDelete:()=>void;onHierarchy?:()=>void;
 }){
  const [forms,setForms]=useState<DynamicForm[]>([]);
  const [loading,setLoading]=useState(false);
@@ -47,6 +47,7 @@ export default function AdminCompanyDialog({company,staff,mode,onClose,onReportM
     </div>:<div className="flex flex-wrap gap-2">
      <Button onClick={onReportMode} disabled={!company.is_active}><FilePlus className="w-4 h-4 mr-1"/>Create Report</Button>
      <Button variant="secondary" onClick={onEdit}><Edit2 className="w-4 h-4 mr-1"/>Edit Company</Button>
+     {onHierarchy&&<Button variant="secondary" onClick={onHierarchy}><GitBranch className="w-4 h-4 mr-1"/>Company Structure</Button>}
      <button type="button" onClick={onDelete} className="ml-auto flex items-center gap-1 text-sm text-red-700 px-2 py-2 rounded hover:bg-red-50"><Trash2 className="w-4 h-4"/>Delete</button>
     </div>}
   </div>

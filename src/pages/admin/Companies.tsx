@@ -1,6 +1,8 @@
 import CompanyImportModal from '@/components/ui/CompanyImportModal';
 import AdminCompanyCard from '@/components/ui/AdminCompanyCard';
 import AdminCompanyDialog from '@/components/ui/AdminCompanyDialog';
+import CompanyHierarchyModal from '@/components/ui/CompanyHierarchyModal';
+import {useAuthStore} from '@/stores/authStore';
 import {COMPANY_GRID_CLASS,companyGridColumns} from '@/utils/companyGrid';
 import {useNavigate} from 'react-router-dom';
 import RecordAuditHistory, { AuditHistoryButton } from '@/components/ui/RecordAuditHistory';
@@ -31,7 +33,10 @@ type SortDirection = 'asc' | 'desc';
 
 export default function CompaniesPage() {
   const navigate=useNavigate();
-  const { companies, setCompanies, loading, setLoading } = useCompanyStore();
+  const { companies, setCompanies, updateCompany, loading, setLoading } = useCompanyStore();
+  const { userProfile } = useAuthStore();
+  const canManageHierarchy = userProfile?.is_active === true && ['admin','super_admin'].includes(userProfile.role);
+  const [hierarchyCompany,setHierarchyCompany]=useState<Company|null>(null);
   const { confirm, alert } = useConfirm();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [importOpen,setImportOpen]=useState(false);
@@ -254,7 +259,13 @@ export default function CompaniesPage() {
         onReportMode={()=>setOpenedCompany({...openedCompany,mode:'report'})}
         onReport={formId=>{navigate(`/admin/create-report/report/${formId}?company=${encodeURIComponent(openedCompany.company.id)}`);setOpenedCompany(null)}}
         onEdit={()=>{setEditingCompany(openedCompany.company);setOpenedCompany(null);setIsModalOpen(true)}}
+        onHierarchy={canManageHierarchy?()=>{setHierarchyCompany(openedCompany.company);setOpenedCompany(null)}:undefined}
         onDelete={()=>{const company=openedCompany.company;setOpenedCompany(null);void handleDelete(company)}}/>}
+      {hierarchyCompany&&canManageHierarchy&&<CompanyHierarchyModal key={hierarchyCompany.id} company={hierarchyCompany} companies={companies}
+        onClose={()=>setHierarchyCompany(null)} onSaved={update=>{
+          updateCompany(update.id,{parent_company_id:update.parent_company_id??undefined,branch_name:update.branch_name??undefined,is_branch:update.is_branch});
+          setHierarchyCompany(null);void loadCompanies();
+        }}/>}
       <CompanyImportModal isOpen={importOpen} onClose={()=>setImportOpen(false)} onSuccess={loadCompanies}/>
       {/* Add/Edit Modal */}
       <CompanyModal
@@ -266,6 +277,7 @@ export default function CompaniesPage() {
         company={editingCompany}
         salesReps={salesReps}
         salesLinkReady={salesLinkReady}
+        onHierarchy={canManageHierarchy?company=>{setEditingCompany(null);setIsModalOpen(false);setHierarchyCompany(company)}:undefined}
         onSuccess={loadCompanies}
       />
     </div>
@@ -278,10 +290,11 @@ interface CompanyModalProps {
   company: Company | null;
   salesReps: SalesRepresentative[];
   salesLinkReady: boolean;
+  onHierarchy?: (company:Company)=>void;
   onSuccess: () => void;
 }
 
-function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onSuccess }: CompanyModalProps) {
+function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onSuccess, onHierarchy }: CompanyModalProps) {
   const { confirm } = useConfirm();
   const [selectedSalesRep,setSelectedSalesRep]=useState('');
   const [loading, setLoading] = useState(false);
@@ -295,7 +308,7 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
     reset,
     setValue,
     watch,
@@ -460,6 +473,13 @@ function CompanyModal({ isOpen, onClose, company, salesReps, salesLinkReady, onS
               />
             </div>
 
+            {company&&onHierarchy&&<div className="sm:col-span-2 flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2">
+              <span className="text-xs text-gray-600">Structure: <strong>{company.parent_company_id?'Branch':'Main company'}</strong></span>
+              <Button type="button" variant="secondary" size="sm" disabled={loading} onClick={async()=>{
+                if((isDirty||selectedSalesRep!==(company.sales_representative_id||''))&&!await confirm({title:'Discard unsaved edits?',message:'Save your company details first, or discard the current edits to manage its structure.',confirmText:'Discard and continue',cancelText:'Keep editing'}))return;
+                onHierarchy(company);
+              }}>Change structure</Button>
+            </div>}
             <div className="sm:col-span-2">
               <Input
                 {...register('branch_name')}

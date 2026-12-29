@@ -4,6 +4,7 @@ import { loggedStaffSignOut } from '@/lib/accessLog';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/helpers';
 import { useTranslation } from 'react-i18next';
+import SystemFooter from '@/components/ui/SystemFooter';
 
 export default function TechnicianLayout() {
   const navigate = useNavigate();
@@ -90,12 +91,13 @@ export default function TechnicianLayout() {
 
       {/* Main content - Padding top for fixed header + admin banner + padding bottom for fixed nav */}
       <main className={cn(
-        "flex-1 overflow-y-auto bg-gray-50 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]",
+        "flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]",
         isAdminMode ? "pt-[80px] md:pt-[88px]" : "pt-[52px]"
       )}>
-        <div className="w-full px-3 py-2 md:w-[80%] md:mx-auto md:px-6 md:py-6">
+        <div className="flex-1 w-full px-3 py-2 md:w-[80%] md:mx-auto md:px-6 md:py-6">
           <Outlet />
         </div>
+        <SystemFooter/>
       </main>
 
       <nav aria-label="Technician navigation" className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 md:relative"

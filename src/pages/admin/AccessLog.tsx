@@ -1,3 +1,4 @@
+import SystemFooter from '@/components/ui/SystemFooter';
 import {useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {ShieldCheck,MapPin,LogOut,RefreshCw,Search} from 'lucide-react';
@@ -81,5 +82,6 @@ export default function AccessLog({standalone=false}:{standalone?:boolean}){
    </div>}
    {pagination('bottom')}
   </div>
+ {standalone&&<SystemFooter/>}
  </div></div>;
 }
