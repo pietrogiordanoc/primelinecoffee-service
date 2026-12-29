@@ -1,3 +1,4 @@
+import {externalEmailPermission} from '../../src/utils/staffEmailPermission';
 import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
@@ -12,7 +13,7 @@ const handler: Handler = async (event: HandlerEvent) => {
 
   try {
     const actor = await requireStaff(event, ['super_admin','admin']);
-    const { full_name, email, password, phone, role, specialization, certifications } = JSON.parse(
+    const { full_name, email, password, phone, role, specialization, certifications, allow_external_email_login } = JSON.parse(
       event.body || '{}'
     );
 
@@ -25,6 +26,9 @@ const handler: Handler = async (event: HandlerEvent) => {
 
     // Create auth user using admin endpoint (already confirmed, no email verification needed)
     checkRequestedRole(actor, role || 'technician');
+    let externalPermission:boolean;
+    try{externalPermission=externalEmailPermission(email,allow_external_email_login);}
+    catch{throw new AccessError(400,'Invalid external email permission');}
     const createUserResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
       method: 'POST',
       headers: {
@@ -68,6 +72,7 @@ const handler: Handler = async (event: HandlerEvent) => {
       body: JSON.stringify({
         role: role || 'technician',
         is_active: true,
+        allow_external_email_login:externalPermission,
         full_name,
         phone: phone || null
       }),

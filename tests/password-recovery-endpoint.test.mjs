@@ -43,6 +43,9 @@ test('production endpoint returns identical request response, sends only verifie
   assert.match(messages[0].html,/https:\/\/coffeeservice\.primelinecoffee\.com\/reset-password#recovery_token=/);
   assert.ok(!messages[0].html.includes('evil.invalid'));
   eligible=false;const b=await handler(event({action:'request',email}));assert.deepEqual(a,b);assert.equal(messages.length,1);
+  const aliasEvent=event({action:'request',email});aliasEvent.headers.origin='https://primelinecoffee-service.netlify.app';
+  const alias=await handler(aliasEvent);assert.deepEqual(alias,b);assert.equal(messages.length,1);
+  const spoofed=await handler({...aliasEvent,headers:{...aliasEvent.headers,origin:'https://primelinecoffee-service.netlify.app.evil.invalid'}});assert.equal(spoofed.statusCode,403);
   eligible=true;const c=await handler(event({action:'reset',token,password:'synthetic password 123'}));
   assert.equal(c.statusCode,200);assert.deepEqual(JSON.parse(c.body),{success:true,accountId:id});assert.ok(!c.body.includes('DO-NOT-EXPOSE'));
   assert.ok(calls.some(x=>x[0]==='logout' && x[1].scope==='global'));

@@ -30,17 +30,21 @@ export type RecoveryDeps={
  update:(password:string)=>Promise<boolean>;
  signOut:()=>Promise<void>;
 };
-export async function requestPasswordRecovery(deps:RecoveryDeps,emailValue:unknown,ip:string) {
+export type RequestOutcome='invalid_email'|'rate_limited'|'staff_ineligible'|'auth_user_ineligible'|'auth_identity_mismatch'|'auth_email_unconfirmed'|'recovery_token_unavailable'|'otp_unavailable'|'challenge_denied'|'resend_accepted';
+export async function requestPasswordRecovery(deps:RecoveryDeps,emailValue:unknown,ip:string):Promise<RequestOutcome> {
  const email=normalizeEmail(emailValue);
- if(!validEmail(email)) return;
- if(!await deps.rate('request',email,ip)) return;
+ if(!validEmail(email)) return 'invalid_email';
+ if(!await deps.rate('request',email,ip)) return 'rate_limited';
  const staff=await deps.staff(email);
- if(!staff || normalizeEmail(staff.email)!==email) return;
+ if(!staff || normalizeEmail(staff.email)!==email) return 'staff_ineligible';
  const auth=await deps.authUser(staff.id);
- if(!auth || auth.id!==staff.id || !auth.email_confirmed_at || normalizeEmail(auth.email)!==email) return;
+ if(!auth)return 'auth_user_ineligible';
+ if(auth.id!==staff.id||normalizeEmail(auth.email)!==email)return 'auth_identity_mismatch';
+ if(!auth.email_confirmed_at)return 'auth_email_unconfirmed';
  const token=await deps.token(auth.email!);
- if(!validToken(token)) return;
+ if(!validToken(token)) return 'recovery_token_unavailable';
  await deps.mail(auth.email!,token);
+ return 'resend_accepted';
 }
 export async function finishPasswordRecovery(deps:RecoveryDeps,token:unknown,password:unknown,ip:string) {
  if(!validToken(token) || !validPassword(password)) return false;
@@ -92,13 +96,19 @@ async function eligibleStaff(deps:Pick<LoginDeps,'staff'|'authUser'>,email:strin
  if(!auth||auth.id!==staff.id||!auth.email_confirmed_at||normalizeEmail(auth.email)!==email)return null;
  return {id:staff.id,email:auth.email!};
 }
-export async function requestEmailLogin(deps:LoginDeps,emailValue:unknown,ip:string){
- const email=normalizeEmail(emailValue);if(!validEmail(email)) return;
- if(!await deps.rate('login_request',email,ip)) return;
- const staff=await eligibleStaff(deps,email);if(!staff)return;
- const code=await deps.generate(staff.email,staff.id);if(!validCode(code))return;
- if(!await deps.issue(email,staff.id,code))return;
- await deps.mail(staff.email,code);
+export async function requestEmailLogin(deps:LoginDeps,emailValue:unknown,ip:string):Promise<RequestOutcome>{
+ const email=normalizeEmail(emailValue);if(!validEmail(email)) return 'invalid_email';
+ if(!await deps.rate('login_request',email,ip)) return 'rate_limited';
+ const staff=await deps.staff(email);
+ if(!staff||normalizeEmail(staff.email)!==email)return 'staff_ineligible';
+ const auth=await deps.authUser(staff.id);
+ if(!auth)return 'auth_user_ineligible';
+ if(auth.id!==staff.id||normalizeEmail(auth.email)!==email)return 'auth_identity_mismatch';
+ if(!auth.email_confirmed_at)return 'auth_email_unconfirmed';
+ const code=await deps.generate(auth.email!,staff.id);if(!validCode(code))return 'otp_unavailable';
+ if(!await deps.issue(email,staff.id,code))return 'challenge_denied';
+ await deps.mail(auth.email!,code);
+ return 'resend_accepted';
 }
 export async function verifyEmailLogin(deps:LoginDeps,emailValue:unknown,code:unknown,ip:string){
  const email=normalizeEmail(emailValue);if(!validEmail(email)||!validCode(code))return null;

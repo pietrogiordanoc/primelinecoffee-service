@@ -1,5 +1,5 @@
 import type { HandlerEvent, HandlerResponse } from '@netlify/functions';
-type Staff = { email: string; id: string; role: string; is_active: boolean };
+type Staff = { email: string; allow_external_email_login?:boolean; id: string; role: string; is_active: boolean };
 export class AccessError extends Error {
   constructor(public statusCode: number, message: string) { super(message); }
 }
@@ -41,7 +41,7 @@ export function checkRequestedRole(actor: Staff, role: unknown) {
 }
 export async function requireManageTarget(actor: Staff, id: unknown) {
   validId(id);
-  const [target]=await rows('users?id=eq.'+id+'&select=id,role,is_active,email');
+  const [target]=await rows('users?id=eq.'+id+'&select=id,role,is_active,email,allow_external_email_login');
   if(!target) throw new AccessError(404,'Staff member not found');
   checkRequestedRole(actor,target.role);
   return target as Staff;

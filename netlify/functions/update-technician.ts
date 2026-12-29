@@ -1,3 +1,4 @@
+import {externalEmailPermission} from '../../src/utils/staffEmailPermission';
 import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
@@ -10,6 +11,7 @@ interface UpdateTechnicianData {
   email?: string;
   phone?: string;
   role?: string;
+  allow_external_email_login?: boolean;
   specialization?: string;
 }
 
@@ -31,11 +33,15 @@ const handler: Handler = async (event: HandlerEvent) => {
 
     const target = await requireManageTarget(actor, data.user_id);
     checkRequestedRole(actor, data.role || target.role);
+    let externalPermission:boolean;
+    try{externalPermission=externalEmailPermission(data.email||target.email,data.allow_external_email_login,target);}
+    catch{throw new AccessError(400,'Invalid external email permission');}
     // Update user record
     const updateData: any = {
       full_name: data.full_name,
       phone: data.phone || null,
       role: data.role || target.role,
+      allow_external_email_login:externalPermission,
     };
 
     // Only include email if provided (it's an auth-related field)

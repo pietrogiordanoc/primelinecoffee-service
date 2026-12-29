@@ -1,3 +1,4 @@
+import {isCorporateStaffEmail,isExternalStaffEmail,normalizedStaffEmail} from '@/utils/staffEmailPermission';
 import { staffAuthHeaders } from '@/lib/staffAuth';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +22,7 @@ const editTechnicianSchema = z.object({
   phone: z.string().optional(),
   password: z.string().optional(),
   role: z.enum(['super_admin', 'admin', 'technician', 'sales_representative']),
+  allow_external_email_login:z.boolean().optional(),
 });
 
 // Schema for create mode (password required)
@@ -30,6 +32,7 @@ const createTechnicianSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
   phone: z.string().optional(),
   role: z.enum(['super_admin', 'admin', 'technician', 'sales_representative']),
+  allow_external_email_login:z.boolean().optional(),
 });
 
 type TechnicianFormInput = z.infer<typeof editTechnicianSchema> | z.infer<typeof createTechnicianSchema>;
@@ -175,8 +178,9 @@ export default function TechniciansPage() {
       setLoading(true);
       
       // Use RPC function to load all staff (bypasses RLS)
-      const { data: staffData, error: staffError } = await supabase
-        .rpc('get_all_staff');
+      const [{data:staffData,error:staffError},{data:permissionData,error:permissionError}]=await Promise.all([
+        supabase.rpc('get_all_staff'),supabase.rpc('coffee_staff_login_permissions')
+      ]);
 
       if (staffError) {
         console.error('Error loading staff:', staffError);
@@ -184,16 +188,11 @@ export default function TechniciansPage() {
         return;
       }
 
-      console.log('📊 Raw staff data from RPC:', staffData);
-      console.log('📊 Total records:', staffData?.length);
-      
-      // Log role distribution
-      const roleCount = (staffData || []).reduce((acc: any, staff: any) => {
-        acc[staff.role] = (acc[staff.role] || 0) + 1;
-        return acc;
-      }, {});
-      console.log('📊 Role distribution:', roleCount);
-
+      if(permissionError || !Array.isArray(permissionData)){
+        await alert('Unable to load staff login permissions. Please try again.','Error');
+        return;
+      }
+      const permissions=new Map(permissionData.map((permission:any)=>[permission.user_id,permission.allow_external_email_login===true]));
       // Map the data to the expected format
       const techniciansWithData = (staffData || []).map((staff: any) => ({
         id: staff.id,
@@ -203,6 +202,7 @@ export default function TechniciansPage() {
         user: {
           id: staff.user_id,
           email: staff.email,
+          allow_external_email_login:permissions.get(staff.user_id)===true,
           full_name: staff.full_name,
           phone: staff.phone,
           role: staff.role,
@@ -211,7 +211,6 @@ export default function TechniciansPage() {
         },
       }));
 
-      console.log('📊 Mapped technicians:', techniciansWithData);
       setTechnicians(techniciansWithData);
     } catch (error) {
       console.error('Error loading staff:', error);
@@ -499,6 +498,7 @@ export default function TechniciansPage() {
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <p className="text-sm text-gray-600">{technician.user?.email}</p>
+                      {isExternalStaffEmail(technician.user?.email)&&<span className={`inline-block text-xs mt-1 ${technician.user?.allow_external_email_login?'text-green-700':'text-amber-700'}`}>{technician.user?.allow_external_email_login?'External email codes allowed':'External email codes disabled'}</span>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <span className={`px-2 py-1 text-xs font-medium rounded-full ${
@@ -647,6 +647,7 @@ export default function TechniciansPage() {
                         <a href={`mailto:${technician.user?.email}`} className="text-xs text-primary-600 hover:underline truncate">
                           {technician.user?.email}
                         </a>
+                        {isExternalStaffEmail(technician.user?.email)&&<span className={`text-xs ${technician.user?.allow_external_email_login?'text-green-700':'text-amber-700'}`}>{technician.user?.allow_external_email_login?'Codes allowed':'Codes disabled'}</span>}
                       </div>
                       {technician.user?.phone && (
                         <div className="flex items-center gap-1">
@@ -807,20 +808,23 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
     formState: { errors },
     reset,
     setValue,
+    watch,
   } = useForm<TechnicianFormInput>({
     resolver: zodResolver(technician ? editTechnicianSchema : createTechnicianSchema),
   });
 
+  const currentEmail=watch('email')||'';
+  const emailField=register('email');
   // Load technician data when modal opens in edit mode
   useEffect(() => {
     if (isOpen) {
       if (technician?.user) {
-        console.log('Loading technician data:', technician.user);
         // Set values one by one for edit mode
         setValue('full_name', technician.user.full_name || '');
         setValue('email', technician.user.email || '');
         setValue('phone', technician.user.phone || '');
         setValue('role', technician.user.role || 'technician');
+        setValue('allow_external_email_login',technician.user.allow_external_email_login===true);
       } else {
         // Reset form for create mode
         reset({
@@ -829,6 +833,7 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
           password: '',
           phone: '',
           role: 'technician',
+          allow_external_email_login:false,
         });
       }
     }
@@ -850,6 +855,7 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
             email: data.email,
             phone: data.phone || null,
             role: data.role,
+            allow_external_email_login:!isCorporateStaffEmail(data.email)&&data.allow_external_email_login===true,
           }),
         });
 
@@ -866,6 +872,7 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
             password: data.password,
             phone: data.phone || null,
             role: data.role,
+            allow_external_email_login:!isCorporateStaffEmail(data.email)&&data.allow_external_email_login===true,
           }),
         });
 
@@ -905,12 +912,25 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
         />
 
         <Input
-          {...register('email')}
+          {...emailField}
+          onChange={event=>{
+            if(normalizedStaffEmail(event.target.value)!==normalizedStaffEmail(currentEmail))setValue('allow_external_email_login',false);
+            void emailField.onChange(event);
+          }}
           type="email"
           label="Email"
           error={errors.email?.message}
           required
         />
+
+        {isExternalStaffEmail(currentEmail)&&<label className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 border border-amber-200 cursor-pointer">
+          <input type="checkbox" {...register('allow_external_email_login')} className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"/>
+          <span>
+            <span className="block text-sm font-medium text-gray-900">Allow email codes for this external address</span>
+            <span className="block text-xs text-gray-600 mt-1">This permits sign-in codes and password reset emails. External addresses are disabled by default; password sign-in remains available.</span>
+          </span>
+        </label>}
+        {isCorporateStaffEmail(currentEmail)&&<p className="text-xs text-green-700">Prime Line corporate email: sign-in codes are enabled automatically.</p>}
 
         {!technician && (
           <Input

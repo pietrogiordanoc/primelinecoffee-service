@@ -13,6 +13,7 @@ export interface User {
   avatar_url?: string;
   phone?: string;
   is_active: boolean;
+  allow_external_email_login?: boolean;
   created_at: string;
   updated_at?: string;
 }

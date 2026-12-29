@@ -1,0 +1,55 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {PGlite}=await import(process.env.PGLITE_PATH || '@electric-sql/pglite');
+test('corporate-domain default, explicit outside-domain grant, protected staff permissions and revocation',async()=>{
+ const db=new PGlite();
+ const superId='a0000000-0000-0000-0000-000000000001',admin='a0000000-0000-0000-0000-000000000002',tech='a0000000-0000-0000-0000-000000000003',other='a0000000-0000-0000-0000-000000000004',disabled='a0000000-0000-0000-0000-000000000005',lookalike='a0000000-0000-0000-0000-000000000006';
+ try{
+ await db.exec(`
+ CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;
+ CREATE SCHEMA auth;CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;
+ CREATE TYPE public.user_role AS ENUM('technician','admin','super_admin','sales_representative');
+ CREATE TABLE public.users(id uuid PRIMARY KEY,email text,role public.user_role,is_active boolean);
+ CREATE TABLE public.technicians(user_id uuid,is_active boolean);
+ CREATE FUNCTION public.get_user_role(uid uuid) RETURNS public.user_role LANGUAGE sql SECURITY DEFINER AS $$SELECT role FROM public.users WHERE id=uid AND is_active$$;
+ INSERT INTO public.users VALUES ('${superId}','fixture-super@PrimeLineDist.com','super_admin',true),('${admin}','fixture-admin@primelinedist.com','admin',true),('${tech}','fixture-tech@example.invalid','technician',true),('${other}','fixture-other@primelinecoffee.com','technician',true),('${disabled}','fixture-disabled@example.invalid','technician',false),('${lookalike}','fixture@primelinedist.com.evil.invalid','technician',true);
+ INSERT INTO public.technicians VALUES ('${tech}',true),('${other}',true),('${disabled}',false),('${lookalike}',true);
+ GRANT ALL ON public.users TO authenticated,service_role;
+ `);
+ await db.exec(await readFile(new URL('../supabase/add-password-recovery.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/add-external-staff-login-permission.sql',import.meta.url),'utf8'));
+ const auth=async id=>{await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('SET ROLE authenticated');};
+ const service=async()=>{await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claim.sub','',false)");await db.exec('SET ROLE service_role');};
+ const lookup=async email=>(await db.query('SELECT * FROM public.coffee_recovery_staff($1)',[email])).rows;
+ await service();
+ assert.equal((await lookup('fixture-super@primelinedist.com'))[0].id,superId);
+ assert.equal((await lookup('fixture-admin@primelinedist.com'))[0].id,admin);
+ for(const email of ['fixture-tech@example.invalid','fixture-other@primelinecoffee.com','fixture@primelinedist.com.evil.invalid','fixture-disabled@example.invalid'])assert.equal((await lookup(email)).length,0);
+ await auth(tech);await assert.rejects(db.query('UPDATE public.users SET allow_external_email_login=true WHERE id=$1',[tech]),/requires staff administration/);
+ await assert.rejects(db.query('SELECT * FROM public.coffee_staff_login_permissions()'),/Access denied/);
+ await auth(superId);await assert.rejects(db.query('UPDATE public.users SET allow_external_email_login=true WHERE id=$1',[tech]),/requires staff administration/);
+ assert.equal((await db.query('SELECT * FROM public.coffee_staff_login_permissions()')).rows.length,6);
+ await auth(admin);assert.equal((await db.query('SELECT * FROM public.coffee_staff_login_permissions()')).rows.length,6);
+ await service();
+ const hash='a'.repeat(64),code='b'.repeat(64);
+ const issue=async id=>(await db.query('SELECT public.coffee_login_issue($1,$2,$3) AS ok',[hash,id,code])).rows[0].ok;
+ const consume=async id=>(await db.query('SELECT public.coffee_login_consume($1,$2,$3) AS ok',[hash,id,code])).rows[0].ok;
+ assert.equal(await issue(tech),false);
+ await db.query('UPDATE public.users SET allow_external_email_login=true WHERE id=$1',[tech]);
+ assert.equal((await lookup('fixture-tech@example.invalid'))[0].id,tech);
+ await auth(superId);await assert.rejects(db.query("UPDATE public.users SET email='transfer@example.invalid' WHERE id=$1",[tech]),/requires staff administration/);
+ await service();
+ assert.equal(await issue(tech),true);
+ await db.query('UPDATE public.users SET allow_external_email_login=false WHERE id=$1',[tech]);
+ assert.equal(await consume(tech),false);assert.equal((await lookup('fixture-tech@example.invalid')).length,0);
+ await db.query('UPDATE public.users SET allow_external_email_login=true WHERE id=$1',[disabled]);
+ assert.equal(await issue(disabled),false);
+ assert.equal((await lookup('fixture-disabled@example.invalid')).length,0);
+ await db.exec('RESET ROLE;SET ROLE anon');await assert.rejects(db.query('SELECT * FROM public.coffee_staff_login_permissions()'),/permission denied/);
+ await db.exec('RESET ROLE');
+ const rows=(await db.query('SELECT id,email,role,is_active FROM public.users ORDER BY id')).rows;
+ assert.equal(rows.length,6);assert.equal(rows.find(row=>row.id===tech).role,'technician');assert.equal(rows.find(row=>row.id===tech).email,'fixture-tech@example.invalid');
+ }finally{await db.close();}
+});
