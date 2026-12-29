@@ -35,7 +35,7 @@ export default function AdminLayout() {
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
     { name: 'Create Report', href: '/admin/create-report', icon: FilePlus },
     { name: 'Reports', href: '/admin/reports', icon: ClipboardList },
-    { name: 'STAFF', href: '/admin/technicians', icon: Users },
+    { name: 'Coffee Staff', href: '/admin/technicians', icon: Users },
     { name: 'Companies', href: '/admin/companies', icon: Building2 },
     { name: 'Parts Catalog', href: '/admin/parts', icon: Package },
     { name: 'Forms', href: '/admin/forms', icon: FileText },
@@ -320,7 +320,7 @@ export default function AdminLayout() {
                   'text-xs font-medium',
                   isActive ? 'text-primary-600' : 'text-gray-500'
                 )}>
-                  Staff
+                  Coffee Staff
                 </span>
               </>
             )}
