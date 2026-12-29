@@ -1,3 +1,4 @@
+import CompanyServiceHistory from '@/components/ui/CompanyServiceHistory';
 import { companyAuthHeaders } from '@/utils/companyAuth';
 import { checkCompanyDuplicates } from '@/utils/checkCompanyDuplicates';
 import { useEffect, useState } from 'react';
@@ -425,6 +426,8 @@ export default function TechnicianHome() {
                 </div>
               )}
             </div>
+
+            <CompanyServiceHistory key={selectedCompany.id} companyId={selectedCompany.id} />
 
             {/* Service Types List */}
             <div className="p-3">

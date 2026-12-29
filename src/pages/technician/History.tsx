@@ -41,25 +41,8 @@ export default function ReportHistory() {
     try {
       setLoading(true);
 
-      const { data: techData } = await supabase
-        .from('technicians')
-        .select('id, can_view_all_reports')
-        .eq('user_id', userProfile?.id)
-        .single();
-
-      if (!techData) return;
-
-      // Build query based on permission
-      let query = supabase
-        .from('report_summary')
-        .select('*');
-
-      // Only filter by technician email if they can't view all reports
-      if (!techData.can_view_all_reports) {
-        query = query.eq('technician_email', userProfile?.email);
-      }
-
-      const { data, error } = await query.order('created_at', { ascending: false });
+      // Personal History is scoped by the caller's authenticated identity in Supabase.
+      const { data, error } = await supabase.rpc('coffee_personal_service_history');
 
       if (error) throw error;
       setReports(data || []);
