@@ -8,6 +8,8 @@ test('both mobile report forms can open and confirm the signature without orient
   assert.match(pad, /<SignatureCanvas expanded key=\{revision\} value=\{draft\} onChange=\{setDraft\} \/>/);
   assert.match(pad, /onClick=\{finish\}/);
   assert.match(pad, /props\.onChange\(draft\)/);
+  assert.match(pad, /flex-1 min-h-0 overflow-hidden/);
+  assert.match(pad, /absolute inset-0 block h-full/);
   assert.match(pad, /new ResizeObserver\(resize\)/);
   assert.match(pad, /original\.current = snapshot\(canvas\)/);
   for (const file of ['FillReport.tsx', 'FillReportCF105.tsx']) {

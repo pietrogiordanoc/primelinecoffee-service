@@ -180,7 +180,7 @@ function SignatureCanvas({
         </label>
       )}
       
-      <div className={cn("relative", expanded && "flex-1 min-h-0")}>
+      <div className={cn("relative", expanded && "flex-1 min-h-0 overflow-hidden")}>
         <canvas
           ref={canvasRef}
           onPointerDown={startDrawing}
@@ -190,7 +190,7 @@ function SignatureCanvas({
           onLostPointerCapture={stopDrawing}
           className={cn(
             'w-full border-2 border-dashed rounded-lg bg-white cursor-crosshair touch-none',
-            expanded ? 'block h-full' : 'h-32 md:h-40',
+            expanded ? 'absolute inset-0 block h-full' : 'h-32 md:h-40',
             error ? 'border-red-300' : 'border-gray-300',
             isEmpty && 'bg-gray-50'
           )}
