@@ -1,4 +1,4 @@
-import {externalEmailPermission} from '../../src/utils/staffEmailPermission';
+import {externalEmailPermission, normalizedStaffEmail, isCorporateStaffEmail, isExternalStaffEmail} from '../../src/utils/staffEmailPermission';
 import { requireStaff, AccessError, accessResponse, checkRequestedRole, requireManageTarget, resolveTechnician } from './_shared/staff-authorization';
 import { Handler, HandlerEvent } from '@netlify/functions';
 
@@ -13,18 +13,19 @@ const handler: Handler = async (event: HandlerEvent) => {
 
   try {
     const actor = await requireStaff(event, ['super_admin','admin']);
-    const { full_name, email, password, phone, role, specialization, certifications, allow_external_email_login } = JSON.parse(
+    const { full_name, email: suppliedEmail, phone, role, specialization, certifications, allow_external_email_login } = JSON.parse(
       event.body || '{}'
     );
 
-    if (!full_name || !email || !password) {
+    const email=normalizedStaffEmail(suppliedEmail);
+    if (typeof full_name!=='string' || full_name.trim().length<2 || (!isCorporateStaffEmail(email)&&!isExternalStaffEmail(email))) {
       return {
         statusCode: 400,
-        body: JSON.stringify({ error: 'Missing required fields: full_name, email, password' }),
+        body: JSON.stringify({ error: 'Valid full_name and email are required' }),
       };
     }
 
-    // Create auth user using admin endpoint (already confirmed, no email verification needed)
+    // Create an email-only Auth user. The existing sign-in flow verifies possession of the email with a code. Legacy clients may supply a password, but it is never used.
     checkRequestedRole(actor, role || 'technician');
     let externalPermission:boolean;
     try{externalPermission=externalEmailPermission(email,allow_external_email_login);}
@@ -38,7 +39,6 @@ const handler: Handler = async (event: HandlerEvent) => {
       },
       body: JSON.stringify({
         email,
-        password,
         email_confirm: true, // Auto-confirm email
         user_metadata: {
           full_name,

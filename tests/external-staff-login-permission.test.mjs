@@ -33,13 +33,16 @@ test('staff create/update permit external codes only via verified administrators
  };
  const create=await bundle('netlify/functions/create-technician.ts'), update=await bundle('netlify/functions/update-technician.ts');
  const event=body=>({httpMethod:'POST',headers:{authorization:'Bearer synthetic-user'},body:JSON.stringify(body)});
- const record={full_name:'Synthetic staff',email:'fixture-tech@example.invalid',password:'synthetic password',role:'technician'};
+ const record={full_name:'Synthetic staff',email:'fixture-tech@example.invalid',role:'technician'};
  const patch=()=>calls.find(call=>call.method==='PATCH'&&call.url.includes('/rest/v1/users?'))?.body;
+ const authCreate=()=>calls.find(call=>call.method==='POST'&&call.url.endsWith('/auth/v1/admin/users'))?.body;
  try{
   assert.equal((await create.handler(event({...record,allow_external_email_login:'true'}))).statusCode,400);
   assert.ok(!calls.some(call=>call.method==='POST'));calls=[];
-  assert.equal((await create.handler(event({...record,allow_external_email_login:true}))).statusCode,200);assert.equal(patch().allow_external_email_login,true);calls=[];
-  assert.equal((await create.handler(event({...record,email:'fixture@primelinedist.com',allow_external_email_login:true}))).statusCode,200);assert.equal(patch().allow_external_email_login,false);calls=[];
+  assert.equal((await create.handler(event({...record,allow_external_email_login:true}))).statusCode,200);assert.equal(patch().allow_external_email_login,true);assert.ok(authCreate());assert.equal('password' in authCreate(),false);assert.equal(authCreate().email_confirm,true);calls=[];
+  assert.equal((await create.handler(event({...record,email:'fixture@primelinedist.com',password:'legacy-unused',allow_external_email_login:true}))).statusCode,200);assert.equal(patch().allow_external_email_login,false);assert.equal('password' in authCreate(),false);calls=[];
+  assert.equal((await create.handler(event({...record,allow_external_email_login:false}))).statusCode,200);assert.equal(patch().allow_external_email_login,false);assert.equal('password' in authCreate(),false);calls=[];
+  assert.equal((await create.handler(event({...record,role:'super_admin'}))).statusCode,403);assert.equal(authCreate(),undefined);calls=[];
   assert.equal((await update.handler(event({user_id:target,full_name:'Synthetic',email:record.email,role:'technician'}))).statusCode,200);assert.equal(patch().allow_external_email_login,true);calls=[];
   assert.equal((await update.handler(event({user_id:target,full_name:'Synthetic',email:'new@example.invalid',role:'technician'}))).statusCode,200);assert.equal(patch().allow_external_email_login,false);calls=[];
   targetRole='super_admin';assert.equal((await update.handler(event({user_id:target,full_name:'Synthetic',email:record.email,allow_external_email_login:true}))).statusCode,403);assert.equal(patch(),undefined);calls=[];

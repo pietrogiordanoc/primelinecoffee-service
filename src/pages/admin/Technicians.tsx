@@ -16,27 +16,15 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { Technician, Company } from '@/types';
 
-// Schema for edit mode (password optional)
-const editTechnicianSchema = z.object({
+// Staff sign in with emailed codes; no password is collected during account creation.
+const staffSchema = z.object({
   full_name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email'),
-  phone: z.string().optional(),
-  password: z.string().optional(),
-  role: z.enum(['super_admin', 'admin', 'technician', 'sales_representative']),
-  allow_external_email_login:z.boolean().optional(),
-});
-
-// Schema for create mode (password required)
-const createTechnicianSchema = z.object({
-  full_name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
   phone: z.string().optional(),
   role: z.enum(['super_admin', 'admin', 'technician', 'sales_representative']),
   allow_external_email_login:z.boolean().optional(),
 });
-
-type TechnicianFormInput = z.infer<typeof editTechnicianSchema> | z.infer<typeof createTechnicianSchema>;
+type TechnicianFormInput = z.infer<typeof staffSchema>;
 
 const roleBadges: Record<string, {label:string; color:string}> = {
   super_admin: {label:'Super Admin',color:'bg-purple-100 text-purple-800'},
@@ -808,7 +796,7 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
     setValue,
     watch,
   } = useForm<TechnicianFormInput>({
-    resolver: zodResolver(technician ? editTechnicianSchema : createTechnicianSchema),
+    resolver: zodResolver(staffSchema),
   });
 
   const currentEmail=watch('email')||'';
@@ -828,7 +816,6 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
         reset({
           full_name: '',
           email: '',
-          password: '',
           phone: '',
           role: 'technician',
           allow_external_email_login:false,
@@ -867,7 +854,6 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
           body: JSON.stringify({
             full_name: data.full_name,
             email: data.email,
-            password: data.password,
             phone: data.phone || null,
             role: data.role,
             allow_external_email_login:!isCorporateStaffEmail(data.email)&&data.allow_external_email_login===true,
@@ -925,20 +911,12 @@ function TechnicianModal({ isOpen, onClose, technician, onSuccess }: TechnicianM
           <input type="checkbox" {...register('allow_external_email_login')} className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"/>
           <span>
             <span className="block text-sm font-medium text-gray-900">Allow email codes for this external address</span>
-            <span className="block text-xs text-gray-600 mt-1">This permits sign-in codes and password reset emails. External addresses are disabled by default; password sign-in remains available.</span>
+            <span className="block text-xs text-gray-600 mt-1">External email codes are disabled by default. Enable this option to authorize this staff member to sign in by email.</span>
           </span>
         </label>}
         {isCorporateStaffEmail(currentEmail)&&<p className="text-xs text-green-700">Prime Line corporate email: sign-in codes are enabled automatically.</p>}
 
-        {!technician && (
-          <Input
-            {...register('password')}
-            type="password"
-            label="Password"
-            error={errors.password?.message}
-            required
-          />
-        )}
+        {!technician&&<p className="text-xs text-gray-600">No password is required. Staff request a sign-in code at the login screen using their authorized email address.</p>}
 
         <Input
           {...register('phone')}
