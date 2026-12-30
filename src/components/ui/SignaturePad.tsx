@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react';
 import { cn } from '@/utils/helpers';
-import { RotateCcw, PenLine, Smartphone, X, Check } from 'lucide-react';
+import { RotateCcw, PenLine, X, Check } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 interface SignaturePadProps {
@@ -24,20 +24,43 @@ function SignatureCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<number | null>(null);
   const emitted = useRef<string | null>(null);
+  const original = useRef<HTMLImageElement | HTMLCanvasElement | null>(null);
   const [isEmpty, setIsEmpty] = useState(!value);
   const [loadingImage, setLoadingImage] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    // Do not resize or clear the canvas after its own drawing changes.
-    if (canvas.dataset.initialized && emitted.current === (value || '')) return;
-    let cancelled = false;
+  // Keep the original raster, rather than repeatedly resizing already-scaled ink
+  // whenever the device changes orientation, viewport size or pixel density.
+  const snapshot = (canvas: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    copy.getContext('2d')?.drawImage(canvas, 0, 0);
+    return copy;
+  };
+
+  const paint = (canvas: HTMLCanvasElement, img: HTMLImageElement | HTMLCanvasElement) => {
+    const ctx = canvas.getContext('2d');
+    const width = img instanceof HTMLImageElement ? img.naturalWidth : img.width;
+    const height = img instanceof HTMLImageElement ? img.naturalHeight : img.height;
+    if (!ctx || !width || !height) return;
+    const ratio = Math.min(canvas.width / width, canvas.height / height);
+    const w = width * ratio, h = height * ratio;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    ctx.restore();
+  };
+
+  const sizeCanvas = (canvas: HTMLCanvasElement, force = false) => {
     const rect = canvas.getBoundingClientRect();
     const scale = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(rect.width * scale));
-    canvas.height = Math.max(1, Math.round(rect.height * scale));
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
+    if (!force && canvas.dataset.initialized && canvas.width === width && canvas.height === height) return;
+    if (!force && drawing.current !== null) original.current = snapshot(canvas);
+    canvas.width = width;
+    canvas.height = height;
     canvas.dataset.initialized = 'true';
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -46,6 +69,17 @@ function SignatureCanvas({
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    if (original.current) paint(canvas, original.current);
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    // Do not resize or clear the canvas after its own drawing changes.
+    if (canvas.dataset.initialized && emitted.current === (value || '')) return;
+    let cancelled = false;
+    original.current = null;
+    sizeCanvas(canvas, true);
     setLoadError(false);
     setIsEmpty(!value);
     setLoadingImage(!!value);
@@ -54,9 +88,8 @@ function SignatureCanvas({
       if (!value.startsWith('data:')) img.crossOrigin = 'anonymous';
       img.onload = () => {
         if (cancelled) return;
-        const ratio = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
-        const width = img.naturalWidth * ratio, height = img.naturalHeight * ratio;
-        ctx.drawImage(img, (rect.width - width) / 2, (rect.height - height) / 2, width, height);
+        original.current = img;
+        sizeCanvas(canvas, true);
         setLoadingImage(false);
       };
       img.onerror = () => {
@@ -70,9 +103,22 @@ function SignatureCanvas({
     return () => { cancelled = true; };
   }, [value]);
 
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const resize = () => sizeCanvas(canvas);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    window.addEventListener('resize', resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
   const point = (canvas: HTMLCanvasElement, e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = canvas.getBoundingClientRect();
-    const scale = window.devicePixelRatio || 1;
+    const scale = canvas.getContext('2d')?.getTransform().a || 1;
     return { x: (e.clientX - rect.left) * canvas.width / rect.width / scale,
       y: (e.clientY - rect.top) * canvas.height / rect.height / scale };
   };
@@ -107,6 +153,7 @@ function SignatureCanvas({
     if (!canvas) return;
     canvas.getContext('2d')?.closePath();
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    original.current = snapshot(canvas);
     const dataUrl = canvas.toDataURL('image/png');
     emitted.current = dataUrl;
     onChange(dataUrl);
@@ -119,6 +166,7 @@ function SignatureCanvas({
     ctx?.clearRect(0, 0, canvas.width, canvas.height);
     drawing.current = null;
     emitted.current = '';
+    original.current = null;
     setIsEmpty(true); setLoadError(false); setLoadingImage(false);
     onChange(''); onClear?.();
   };
@@ -132,7 +180,7 @@ function SignatureCanvas({
         </label>
       )}
       
-      <div className={cn("relative", expanded && "flex-1 min-h-0")}>
+      <div className={cn("relative", expanded && "flex-1 min-h-0 overflow-hidden")}>
         <canvas
           ref={canvasRef}
           onPointerDown={startDrawing}
@@ -142,7 +190,7 @@ function SignatureCanvas({
           onLostPointerCapture={stopDrawing}
           className={cn(
             'w-full border-2 border-dashed rounded-lg bg-white cursor-crosshair touch-none',
-            expanded ? 'block h-full' : 'h-32 md:h-40',
+            expanded ? 'absolute inset-0 block h-full' : 'h-32 md:h-40',
             error ? 'border-red-300' : 'border-gray-300',
             isEmpty && 'bg-gray-50'
           )}
@@ -196,7 +244,6 @@ function useMediaQuery(query: string) {
 
 export default function SignaturePad(props: SignaturePadProps) {
   const mobile = useMediaQuery('(pointer: coarse), (max-width: 767px)');
-  const landscape = useMediaQuery('(orientation: landscape)');
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [revision, setRevision] = useState(0);
@@ -225,7 +272,6 @@ export default function SignaturePad(props: SignaturePadProps) {
     setOpen(true);
   }
   function finish() {
-    if (!landscape) return;
     if (draft !== (props.value || '')) {
       props.onChange(draft);
       if (!draft) props.onClear?.();
@@ -258,21 +304,15 @@ export default function SignaturePad(props: SignaturePadProps) {
             <button type="button" ref={closeButton} onClick={() => setOpen(false)} aria-label="Close without saving"
               className="flex items-center justify-center min-w-11 min-h-11 rounded-lg border border-gray-200 text-gray-700"><X className="w-5 h-5" /></button>
           </div>
-          {landscape ? <>
-            <SignatureCanvas expanded key={revision} value={draft} onChange={setDraft} />
-            <div className="flex justify-between gap-3 shrink-0">
-              <button type="button" onClick={restart} className="inline-flex items-center gap-2 px-4 min-h-11 rounded-lg border border-gray-300 font-medium text-sm text-gray-700">
-                <RotateCcw className="w-4 h-4" /> Clear / Try again
-              </button>
-              <button type="button" onClick={finish} className="inline-flex items-center gap-2 px-6 min-h-11 rounded-lg bg-primary-600 text-white font-semibold text-sm">
-                <Check className="w-5 h-5" /> Done
-              </button>
-            </div>
-          </> : <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center px-6">
-            <Smartphone className="w-14 h-14 rotate-90 text-primary-600" aria-hidden="true" />
-            <h3 className="text-lg font-semibold text-gray-900">Rotate your phone</h3>
-            <p className="text-sm text-gray-600">Turn your device horizontally for a larger signing area. If needed, unlock screen rotation.</p>
-          </div>}
+          <SignatureCanvas expanded key={revision} value={draft} onChange={setDraft} />
+          <div className="flex justify-between gap-3 shrink-0">
+            <button type="button" onClick={restart} className="inline-flex items-center gap-2 px-4 min-h-11 rounded-lg border border-gray-300 font-medium text-sm text-gray-700">
+              <RotateCcw className="w-4 h-4" /> Clear / Try again
+            </button>
+            <button type="button" onClick={finish} className="inline-flex items-center gap-2 px-6 min-h-11 rounded-lg bg-primary-600 text-white font-semibold text-sm">
+              <Check className="w-5 h-5" /> Done
+            </button>
+          </div>
         </div>, document.body)}
     </div>
   );
